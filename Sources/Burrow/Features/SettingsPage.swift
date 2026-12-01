@@ -47,6 +47,7 @@ struct SettingsPage: View {
     @AppStorage("showInMenuBar") private var showInMenuBar = true
     @AppStorage(NumeralStyle.plainKey) private var plainNumerals = false
     @AppStorage(NumeralStyle.colorKey) private var numeralColor = NumeralStyle.white
+    @AppStorage(Palette.key) private var palette = Palette.standard.rawValue
     @ViewState private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -137,32 +138,45 @@ struct SettingsPage: View {
             }
 
             GlowCard(glow: .graphite, style: .plain, padding: 22) {
-                HStack(spacing: 24) {
+                VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Numbers").cardTitle()
-                        Text("How the big numbers look across Burrow.").caption()
+                        Text("Appearance").cardTitle()
+                        Text("The colour scheme and how the big numbers look across Burrow.").caption()
                     }
-                    Spacer()
-                    DotMatrixText(text: "42.0", dot: 3)
-                    Picker("Style", selection: $plainNumerals) {
-                        Text("Dots").tag(false)
-                        Text("Plain").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    HStack(spacing: 8) {
-                        ForEach(NumeralStyle.colors, id: \.name) { option in
-                            Button { numeralColor = option.name } label: {
-                                Circle().fill(option.color).frame(width: 18, height: 18)
-                                    .overlay {
-                                        Circle().strokeBorder(.white, lineWidth: 2).padding(-4)
-                                            .opacity(numeralColor == option.name ? 1 : 0)
-                                    }
-                                    .frame(width: 26, height: 26).contentShape(Circle())
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], alignment: .leading, spacing: 10) {
+                        ForEach(Palette.allCases, id: \.self) { scheme in
+                            Button { withAnimation(Motion.quick) { palette = scheme.rawValue } } label: {
+                                SchemeChip(scheme: scheme, selected: palette == scheme.rawValue)
                             }
                             .buttonStyle(.plain)
-                            .help(option.name.capitalized)
-                            .accessibilityLabel("\(option.name.capitalized) numbers")
-                            .accessibilityAddTraits(numeralColor == option.name ? .isSelected : [])
+                            .accessibilityLabel("\(scheme.title) colour scheme")
+                            .accessibilityAddTraits(palette == scheme.rawValue ? .isSelected : [])
+                        }
+                    }
+                    HStack(spacing: 24) {
+                        Text("Numbers").font(.system(size: 13))
+                        Spacer()
+                        DotMatrixText(text: "42.0", dot: 3)
+                        Picker("Style", selection: $plainNumerals) {
+                            Text("Dots").tag(false)
+                            Text("Plain").tag(true)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        HStack(spacing: 8) {
+                            ForEach(NumeralStyle.colors, id: \.name) { option in
+                                Button { numeralColor = option.name } label: {
+                                    Circle().fill(option.color).frame(width: 18, height: 18)
+                                        .overlay {
+                                            Circle().strokeBorder(.white, lineWidth: 2).padding(-4)
+                                                .opacity(numeralColor == option.name ? 1 : 0)
+                                        }
+                                        .frame(width: 26, height: 26).contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .help(option.name.capitalized)
+                                .accessibilityLabel("\(option.name.capitalized) numbers")
+                                .accessibilityAddTraits(numeralColor == option.name ? .isSelected : [])
+                            }
                         }
                     }
                 }
@@ -184,6 +198,28 @@ struct SettingsPage: View {
         let out = String(decoding: (try? await Mole.capture(["touchid", "status"])) ?? Data(), as: UTF8.self)
         touchID = out.contains("is enabled")
         Self.knownTouchID = touchID
+    }
+}
+
+/// One colour scheme: its swatches on its own base, with its name.
+private struct SchemeChip: View {
+    let scheme: Palette
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: -4) {
+                ForEach(Array(scheme.preview.enumerated()), id: \.offset) { _, color in
+                    Circle().fill(color).frame(width: 14, height: 14)
+                        .overlay(Circle().strokeBorder(scheme.background, lineWidth: 1.5))
+                }
+            }
+            Text(L(scheme.title)).font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white)
+        }
+        .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: 34)
+        .background(Capsule().fill(scheme.background))
+        .overlay(Pill().strokeBorder(selected ? .white : .white.opacity(0.14), lineWidth: selected ? 2 : 1))
+        .contentShape(Capsule())
     }
 }
 

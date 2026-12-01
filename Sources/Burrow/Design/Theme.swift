@@ -4,27 +4,86 @@ import SwiftUI
 enum Glow: CaseIterable {
     case magenta, violet, blue, ember, sage, lime, graphite
 
-    var color: Color {
+    var color: Color { Palette.current.color(self) }
+}
+
+/// A colour scheme chosen in Settings: the glow hues, the accent and the window's base.
+enum Palette: String, CaseIterable {
+    case standard = "default", eclipse, claude, deepseek, dracula, nord, solarized
+
+    static let key = "colorScheme"
+    static var current: Palette { Palette(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .standard }
+
+    var title: String {
         switch self {
-        case .magenta: Color(red: 0.86, green: 0.27, blue: 0.62)
-        case .violet: Color(red: 0.55, green: 0.38, blue: 0.98)
-        case .blue: Color(red: 0.25, green: 0.38, blue: 1.0)
-        case .ember: Color(red: 0.94, green: 0.40, blue: 0.24)
-        case .sage: Color(red: 0.43, green: 0.58, blue: 0.53)
-        case .lime: Color(red: 0.60, green: 0.82, blue: 0.28)
-        case .graphite: Color(white: 0.42)
+        case .standard: "Default"
+        case .eclipse: "Eclipse"
+        case .claude: "Claude"
+        case .deepseek: "DeepSeek"
+        case .dracula: "Dracula"
+        case .nord: "Nord"
+        case .solarized: "Solarized"
         }
     }
+
+    var accent: Color {
+        switch self {
+        case .standard: Color(red: 0.84, green: 0.96, blue: 0.35)
+        case .eclipse: hex(0xF7941E)
+        case .claude: hex(0xD97757)
+        case .deepseek: hex(0x6E88FF)
+        case .dracula: hex(0x50FA7B)
+        case .nord: hex(0x88C0D0)
+        case .solarized: hex(0x2AA198)
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .standard: Color(red: 0.02, green: 0.02, blue: 0.03)
+        case .eclipse: hex(0x121214)
+        case .claude: hex(0x141210)
+        case .deepseek: hex(0x070A16)
+        case .dracula: hex(0x191A21)
+        case .nord: hex(0x1B1F27)
+        case .solarized: hex(0x00212B)
+        }
+    }
+
+    /// magenta, violet, blue, ember, sage, lime, graphite
+    private var glows: [Color] {
+        switch self {
+        case .standard:
+            [Color(red: 0.86, green: 0.27, blue: 0.62), Color(red: 0.55, green: 0.38, blue: 0.98),
+             Color(red: 0.25, green: 0.38, blue: 1.0), Color(red: 0.94, green: 0.40, blue: 0.24),
+             Color(red: 0.43, green: 0.58, blue: 0.53), Color(red: 0.60, green: 0.82, blue: 0.28), Color(white: 0.42)]
+        case .eclipse: [0xB958A5, 0x7F65D6, 0x1290C3, 0xF7941E, 0x17C6A3, 0xA7EC21, 0x808080].map(hex)
+        case .claude: [0xC46686, 0x9A82C9, 0x6A9BCC, 0xD97757, 0x788C5D, 0xCBB26A, 0x8A8580].map(hex)
+        case .deepseek: [0x8A5CFF, 0x6C63FF, 0x4D6BFE, 0xFF8A4C, 0x3FB8AF, 0x4DD4FE, 0x5A6480].map(hex)
+        case .dracula: [0xFF79C6, 0xBD93F9, 0x7B8CDE, 0xFFB86C, 0x8BE9FD, 0x50FA7B, 0x6272A4].map(hex)
+        case .nord: [0xB48EAD, 0x5E81AC, 0x81A1C1, 0xD08770, 0x8FBCBB, 0xA3BE8C, 0x4C566A].map(hex)
+        case .solarized: [0xD33682, 0x6C71C4, 0x268BD2, 0xCB4B16, 0x2AA198, 0x859900, 0x586E75].map(hex)
+        }
+    }
+
+    func color(_ glow: Glow) -> Color { glows[Glow.allCases.firstIndex(of: glow)!] }
+
+    /// The swatches Settings shows for this scheme.
+    var preview: [Color] { [accent, color(.violet), color(.ember), color(.blue)] }
+}
+
+private func hex(_ v: Int) -> Color {
+    Color(red: Double(v >> 16 & 0xFF) / 255, green: Double(v >> 8 & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
 }
 
 enum Theme {
-    static let background = Color(red: 0.02, green: 0.02, blue: 0.03)
+    static var background: Color { Palette.current.background }
     static let surface = Color.white.opacity(0.05)
     static let hairline = Color.white.opacity(0.09)
     static let primaryText = Color.white
     static let secondaryText = Color.white.opacity(0.58)
     static let tertiaryText = Color.white.opacity(0.36)
-    static let accent = Color(red: 0.84, green: 0.96, blue: 0.35)
+    static var accent: Color { Palette.current.accent }
     static let danger = Color(red: 1.0, green: 0.42, blue: 0.38)
     static let radius: CGFloat = 30
 }

@@ -365,6 +365,8 @@
 "Notifications" = "通知";
 "Usage Data" = "使用数据";
 "Numbers" = "数字";
-"How the big numbers look across Burrow." = "Burrow 中大号数字的显示样式。";
 "Dots" = "点阵";
 "Plain" = "普通";
+"Appearance" = "外观";
+"The colour scheme and how the big numbers look across Burrow." = "Burrow 的配色方案与大号数字样式。";
+"Default" = "默认";

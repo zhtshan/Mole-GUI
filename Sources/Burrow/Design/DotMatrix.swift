@@ -81,10 +81,10 @@ enum NumeralStyle {
     static let colorKey = "numerals.color"
     static let white = "white"
     /// Name and colour, in the order Settings shows them.
-    static let colors: [(name: String, color: Color)] = [
+    static var colors: [(name: String, color: Color)] { [
         (white, .white), ("lime", Theme.accent), ("violet", Glow.violet.color),
         ("blue", Glow.blue.color), ("ember", Glow.ember.color), ("magenta", Glow.magenta.color),
-    ]
+    ] }
     static func color(_ name: String) -> Color { colors.first { $0.name == name }?.color ?? .white }
 }
 

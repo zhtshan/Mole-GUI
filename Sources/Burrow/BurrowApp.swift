@@ -6,11 +6,14 @@ struct BurrowApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @StateObject private var model = AppModel()
     @AppStorage("showInMenuBar") private var showInMenuBar = true
+    @AppStorage(Palette.key) private var palette = Palette.standard.rawValue
 
     var body: some Scene {
         // One window: reopening it from the menu bar brings back the same one.
         Window("Burrow", id: "main") {
             RootView()
+                // Colours are read when views are built: a new scheme rebuilds the window.
+                .id(palette)
                 .environmentObject(model)
                 .onAppear {
                     delegate.model = model
