@@ -80,7 +80,7 @@ struct InstallersPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HeroCard(glow: .ember, label: "Installer files", bytes: files.map { _ in total },
-                     detail: files.map { "\($0.count) disk image\($0.count == 1 ? "" : "s") and packages in Downloads, Desktop, Mail and Telegram." }
+                     detail: files.map { String(localized: "\($0.count) disk images and packages in Downloads, Desktop, Mail and Telegram.") }
                         ?? "Looks in Downloads, Desktop, Documents, Mail and Telegram.",
                      scanning: store.scanning, progress: "Looking in Downloads, Desktop, Mail and Telegram",
                      checked: store.checkedAt) {
@@ -94,7 +94,7 @@ struct InstallersPage: View {
             }
 
             if !failed.isEmpty {
-                Label("\(failed.count) file\(failed.count == 1 ? "" : "s") could not be moved to the Trash: "
+                Label(String(localized: "\(failed.count) files could not be moved to the Trash: ")
                       + failed.map { ($0 as NSString).lastPathComponent }.prefix(3).joined(separator: ", "),
                       systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 12.5)).foregroundStyle(Theme.danger)
@@ -122,7 +122,8 @@ struct InstallersPage: View {
             }
         }
         .bottomBar(!selected.isEmpty) {
-            SelectionBar(glow: .ember, title: "\(selected.count) file\(selected.count == 1 ? "" : "s") · \(selectedBytes.bytesText)",
+            SelectionBar(glow: .ember, title: selected.count == 1 ? String(localized: "1 file · \(selectedBytes.bytesText)")
+                                                                 : String(localized: "\(selected.count) files · \(selectedBytes.bytesText)"),
                          subtitle: "They go to the Trash, so you can put them back.", clear: { selected.removeAll() }) {
                 Button("Move to Trash") { askToTrash() }.buttonStyle(.pill)
             }
@@ -141,8 +142,9 @@ struct InstallersPage: View {
     }
 
     private func askToTrash() {
-        confirm = .init(title: "Move \(selected.count) installer\(selected.count == 1 ? "" : "s") to the Trash?",
-                        message: "\(selectedBytes.bytesText). You can restore them from the Trash.",
+        confirm = .init(title: selected.count == 1 ? String(localized: "Move 1 installer to the Trash?")
+                                                    : String(localized: "Move \(selected.count) installers to the Trash?"),
+                        message: String(localized: "\(selectedBytes.bytesText). You can restore them from the Trash."),
                         button: "Move to Trash") {
             failed = Trash.move(Array(selected))
             selected.removeAll()

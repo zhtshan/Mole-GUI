@@ -324,7 +324,7 @@ struct AnalyzePage: View {
     /// "~/Library", but a bare "~" reads as a typo: say what it is.
     private static func placeLabel(_ path: String) -> String {
         let short = (path as NSString).abbreviatingWithTildeInPath
-        return short == "~" ? "Your home folder" : short
+        return short == "~" ? String(localized: "Your home folder") : short
     }
 
     private var overview: some View {

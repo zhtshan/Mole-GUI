@@ -45,9 +45,9 @@ struct SectionReport {
     /// "622 items in 6 categories", from Mole's summary.
     var tally: String? {
         guard let items = itemCount else { return nil }
-        let first = "\(items.formatted()) item\(items == 1 ? "" : "s")"
+        let first = items == 1 ? String(localized: "1 item") : String(localized: "\(items.formatted()) items")
         guard let cats = categoryCount else { return first }
-        return first + " in \(cats.formatted()) categor\(cats == 1 ? "y" : "ies")"
+        return cats == 1 ? String(localized: "\(first) in 1 category") : String(localized: "\(first) in \(cats.formatted()) categories")
     }
 
     static func parse(_ output: String) -> SectionReport {
@@ -192,9 +192,10 @@ struct PurgeReport {
         }
         if !report.uninspected.isEmpty {
             let n = report.uninspected.count
-            report.notes.append("Mole could not check \(n == 1 ? "this build folder" : "\(n) build folders"), so it keeps "
-                                + "\(n == 1 ? "it" : "them"): " + report.uninspected.prefix(3).joined(separator: ", ")
-                                + (n > 3 ? " and \(n - 3) more" : ""))
+            let paths = report.uninspected.prefix(3).joined(separator: ", ")
+                + (n > 3 ? String(localized: " and \(n - 3) more") : "")
+            report.notes.append(n == 1 ? String(localized: "Mole could not check this build folder, so it keeps it: \(paths)")
+                                       : String(localized: "Mole could not check \(n) build folders, so it keeps them: \(paths)"))
         }
         return report
     }
@@ -412,7 +413,7 @@ struct RunProgress: Equatable {
             if line == "Personal data kept:" { reviewing = false; continue }
             if p.steps.isEmpty, let m = matched.firstMatch(in: line, range: ns),
                let n = Range(m.range(at: 1), in: line), let s = Range(m.range(at: 2), in: line), let l = Range(m.range(at: 3), in: line) {
-                p.plan(String(line[n]), bytes: ByteSize.first(in: String(line[s])), detail: "Last used \(line[l])")
+                p.plan(String(line[n]), bytes: ByteSize.first(in: String(line[s])), detail: String(localized: "Last used \(String(line[l]))"))
                 continue
             }
             var body = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
@@ -434,7 +435,7 @@ struct RunProgress: Equatable {
                     let path = (colon.map { String(text[$0.upperBound...]) } ?? text) as NSString
                     // Mole's labels, in words a user can act on.
                     let label = colon.map { String(text[..<$0.lowerBound]) }
-                        .map { ["System": "Needs your password", "Review only": "Kept, check it yourself"][$0] ?? $0 }
+                        .map { ["System": String(localized: "Needs your password"), "Review only": String(localized: "Kept, check it yourself")][$0] ?? $0 }
                     p.review.append(.init(id: p.review.count, kind: icon == "✓" ? .done : .note, section: group, name: path.lastPathComponent,
                                           detail: [label, path.deletingLastPathComponent].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
                                           bytes: ByteSize.first(in: size)))

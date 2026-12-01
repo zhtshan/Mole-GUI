@@ -120,15 +120,15 @@ private struct RemovalOffer: View {
 
     private var bytes: Int64 { leftovers.map(\.bytes).reduce(0, +) }
     private var title: String {
-        leftovers.count == 1 ? "\(name(0)) was removed" : "\(leftovers.count) apps were removed"
+        leftovers.count == 1 ? String(localized: "\(name(0)) was removed") : String(localized: "\(leftovers.count) apps were removed")
     }
     private var detail: String {
         switch step {
         case .offer, .cleaning:
-            let kinds = Set(leftovers.flatMap(\.kinds)).map(\.rawValue).sorted().joined(separator: ", ").lowercased()
-            return "It left \(bytes.bytesText) behind: \(kinds)."
+            let kinds = Set(leftovers.flatMap(\.kinds)).map(\.title).sorted().joined(separator: ", ").lowercased()
+            return String(localized: "It left \(bytes.bytesText) behind: \(kinds).")
         case .done(_, let failed) where failed > 0:
-            return "\(failed) item\(failed == 1 ? "" : "s") could not be moved. Open Burrow to see them."
+            return String(localized: "\(failed) items could not be moved. Open Burrow to see them.")
         case .done(let moved, _) where moved == 0:
             return "Nothing was moved: the app is back, or its files are in use again."
         case .done(let moved, _):

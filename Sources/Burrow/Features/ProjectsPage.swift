@@ -43,7 +43,7 @@ struct ProjectsPage: View {
                 }
             }
             if !failed.isEmpty {
-                Label("\(failed.count) folder\(failed.count == 1 ? "" : "s") could not be moved to the Trash", systemImage: "exclamationmark.triangle.fill")
+                Label("\(failed.count) folders could not be moved to the Trash", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 12.5)).foregroundStyle(Theme.danger)
                     .help(failed.joined(separator: "\n"))
             }
@@ -72,7 +72,8 @@ struct ProjectsPage: View {
             }
         }
         .bottomBar(!selected.isEmpty && !scan.scanning) {
-            SelectionBar(glow: .blue, title: "\(selected.count) folder\(selected.count == 1 ? "" : "s") · \(selectedBytes.bytesText)",
+            SelectionBar(glow: .blue, title: selected.count == 1 ? String(localized: "1 folder · \(selectedBytes.bytesText)")
+                                                               : String(localized: "\(selected.count) folders · \(selectedBytes.bytesText)"),
                          subtitle: everythingSelected ? "Mole removes them; a reinstall or build brings them back."
                                                       : "They go to the Trash; a reinstall or build brings them back.",
                          clear: { selected.removeAll() }) {
@@ -111,7 +112,7 @@ struct ProjectsPage: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { toggleExpanded(project) }
-            .accessibilityAction(named: expanded.contains(project) ? "Collapse" : "Expand") { toggleExpanded(project) }
+            .accessibilityAction(named: Text(L(expanded.contains(project) ? "Collapse" : "Expand"))) { toggleExpanded(project) }
             if expanded.contains(project) {
                 ForEach(artifacts) { a in
                     HStack(spacing: 12) {

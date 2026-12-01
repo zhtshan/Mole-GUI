@@ -100,7 +100,7 @@ struct UninstallPage: View {
     private var installed: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
-                SearchField(text: $query, prompt: catalog.apps.isEmpty ? "Search apps" : "Search \(catalog.apps.count) apps",
+                SearchField(text: $query, prompt: catalog.apps.isEmpty ? String(localized: "Search apps") : String(localized: "Search \(catalog.apps.count) apps"),
                             focused: $searchFocused)
                 PillPicker(selection: $sortBySize, options: [("Largest", true), ("A–Z", false)])
                 if let at = catalog.checkedAt, !catalog.loading { CheckedAgo(date: at) }
@@ -175,7 +175,7 @@ struct UninstallPage: View {
     private var flags: [String] { (withData ? ["--with-data"] : []) + (permanent ? ["--permanent"] : []) }
 
     private func askToUninstall() {
-        confirm = .init(title: "Uninstall \(chosen.count) app\(chosen.count == 1 ? "" : "s")?",
+        confirm = .init(title: chosen.count == 1 ? String(localized: "Uninstall 1 app?") : String(localized: "Uninstall \(chosen.count) apps?"),
                         message: permanent ? "Apps and their leftovers are deleted for good. Mole shows the full list and asks once more." :
                             "Apps and their leftovers go to the Trash, so you can still restore them. Mole shows the full list and asks once more.",
                         button: "Uninstall") {

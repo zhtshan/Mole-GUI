@@ -327,7 +327,7 @@ struct ScanQuickAction<Report>: View {
 
     private var detail: String {
         if scan.scanning { return "Found so far" }
-        if let at = scan.finishedAt { return "Checked \(at.formatted(.relative(presentation: .named)))" }
+        if let at = scan.finishedAt { return String(localized: "Checked \(at.formatted(.relative(presentation: .named)))") }
         return scan.error == nil ? "Scan to see what Mole can free" : "The last scan did not finish"
     }
 }
@@ -340,7 +340,8 @@ struct InstallersQuickAction: View {
         let files = store.files ?? []
         QuickAction(title: "Old installers",
                     value: store.files == nil ? "Looking…" : files.map(\.bytes).reduce(0, +).bytesText,
-                    detail: store.files == nil ? "" : "\(files.count) file\(files.count == 1 ? "" : "s") in Downloads and more",
+                    detail: store.files == nil ? "" : (files.count == 1 ? String(localized: "1 file in Downloads and more")
+                                                              : String(localized: "\(files.count) files in Downloads and more")),
                     busy: store.scanning, glow: .ember, action: action)
     }
 }

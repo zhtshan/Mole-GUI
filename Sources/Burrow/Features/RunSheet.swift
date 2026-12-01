@@ -131,7 +131,7 @@ struct RunSheet: View {
         case .running: "Working…"
         case .needsPassword: "Waiting for your password"
         case .needsAnswer: "Waiting for you"
-        case .finished(let code): code == 0 ? "Finished" : code == 130 || code == 143 ? "Stopped" : "Mole stopped with code \(code)"
+        case .finished(let code): code == 0 ? "Finished" : code == 130 || code == 143 ? "Stopped" : String(localized: "Mole stopped with code \(code)")
         }
     }
 
@@ -236,14 +236,14 @@ private struct RunActivity: View {
     private var activity: String {
         switch phase {
         case .running:
-            progress.now ?? progress.steps.last?.section.map { "Working on \($0.lowercased())" }
+            progress.now ?? progress.steps.last?.section.map { String(localized: "Working on \($0.lowercased())") }
                 ?? (progress.steps.isEmpty ? "Starting Mole" : "Working")
         case .needsPassword: "Waiting for your password"
         case .needsAnswer: progress.review.isEmpty ? "Waiting for your answer" : "Check what Mole will remove, then confirm"
         case .finished(let code) where code == 0 && progress.dryRun: "Preview only · nothing was removed"
         case .finished(let code) where code == 0:
             idle ? "Nothing was changed"
-                : showsBytes ? "Freed \(progress.freed.bytesText) · \(count(done.count))" : "\(count(done.count)) done"
+                : showsBytes ? String(localized: "Freed \(progress.freed.bytesText) · \(count(done.count))") : String(localized: "\(count(done.count)) done")
         case .finished(let code): code == 130 || code == 143 ? "Stopped" : "Mole stopped early"
         }
     }
@@ -261,7 +261,12 @@ private struct RunActivity: View {
 
     /// Apps for a run over apps (slim, uninstall), steps otherwise.
     private func count(_ n: Int) -> String {
-        "\(n) \(progress.planned.isEmpty ? "step" : "app")\(n == 1 ? "" : "s")"
+        switch (progress.planned.isEmpty, n == 1) {
+        case (true, true): String(localized: "1 step")
+        case (true, false): String(localized: "\(n) steps")
+        case (false, true): String(localized: "1 app")
+        case (false, false): String(localized: "\(n) apps")
+        }
     }
 
     /// Freed against the plan; else items of the "[2/5]" counter. Full once Mole is done.
@@ -335,7 +340,7 @@ private struct RunActivity: View {
                         }
                         ForEach(progress.review.isEmpty ? upcoming : []) { item in
                             // After a run, what is still listed was left alone.
-                            StepRow(step: finished ? .init(id: item.id, kind: item.kind, section: nil, name: item.name, detail: "Kept", bytes: item.bytes) : item,
+                            StepRow(step: finished ? .init(id: item.id, kind: item.kind, section: nil, name: item.name, detail: String(localized: "Kept"), bytes: item.bytes) : item,
                                     upcoming: true, current: working && (progress.now == item.name || progress.now?.hasSuffix(" " + item.name) == true),
                                     tint: glow.color)
                                 .id("planned-\(item.id)")
@@ -455,8 +460,8 @@ private struct StepRow: View {
         // The check pops in once the row is on screen.
         .onAppear { landed = true }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(review ? "Will be removed" : upcoming ? (current ? "In progress" : "Waiting")
-            : step.kind == .done ? "Done" : step.kind == .failed ? "Failed" : "")
+        .accessibilityValue(Text(L(review ? "Will be removed" : upcoming ? (current ? "In progress" : "Waiting")
+            : step.kind == .done ? "Done" : step.kind == .failed ? "Failed" : "")))
     }
 
     /// The detail without the size shown on the right ("12 items, 1.2GB" → "12 items").
@@ -525,7 +530,7 @@ struct Orb: View {
             if state == .done || state == .failed { withAnimation(.easeOut(duration: 0.4)) { pulse = false } }
         }
         .accessibilityElement()
-        .accessibilityLabel(accessibilityText)
+        .accessibilityLabel(Text(L(accessibilityText)))
     }
 
     private var accessibilityText: String {

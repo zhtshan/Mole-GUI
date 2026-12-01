@@ -47,7 +47,8 @@ struct SlimPage: View {
             }
         }
         .bottomBar(!selected.isEmpty) {
-            SelectionBar(glow: .magenta, title: "\(selected.count) app\(selected.count == 1 ? "" : "s") · \(selectedBytes.bytesText)",
+            SelectionBar(glow: .magenta, title: selected.count == 1 ? String(localized: "1 app · \(selectedBytes.bytesText)")
+                                                                  : String(localized: "\(selected.count) apps · \(selectedBytes.bytesText)"),
                          subtitle: "Originals go to the Trash after the slim copy passes its checks.",
                          clear: { selected.removeAll() }) {
                 Button("Slim apps") { slim() }.buttonStyle(.pill)

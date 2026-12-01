@@ -63,8 +63,8 @@ struct CleanPage: View {
 
     private var detail: String {
         guard let report = scan.report else { return "Mole previews everything first. Nothing is removed until you press Clean." }
-        let tally = report.tally.map { $0 + ". " } ?? ""
-        return tally + "Files listed twice below are counted once."
+        guard let tally = report.tally else { return "Files listed twice below are counted once." }
+        return String(localized: "\(tally). Files listed twice below are counted once.")
     }
 
     private var progress: String {
