@@ -164,10 +164,10 @@ struct OverviewPage: View {
                     ArcTicks(value: Double(score) / 100, color: score >= 70 ? Theme.accent : score >= 45 ? .orange : Theme.danger)
                     VStack(spacing: 6) {
                         DotMatrixText(text: "\(score)", dot: 5)
-                        Text(s?.health_score_msg ?? "").caption().lineLimit(1)
+                        Text(Self.healthText(s?.health_score_msg)).caption().lineLimit(1)
                     }
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Health score \(score) of 100, \(s?.health_score_msg ?? "")")
+                    .accessibilityLabel("Health score \(score) of 100, \(Self.healthText(s?.health_score_msg))")
                 }
             }
         }
@@ -213,7 +213,7 @@ struct OverviewPage: View {
                     .frame(height: 24)
                 if let b {
                     MetricValue(value: String(format: "%.0f", b.percent ?? 0), unit: "%", dot: 4.5, live: true)
-                    Text([b.health, b.cycle_count.map { String(localized: "\($0) cycles") }].compactMap { $0 }.joined(separator: " · ")).caption()
+                    Text([b.health.map { String(localized: String.LocalizationValue($0)) }, b.cycle_count.map { String(localized: "\($0) cycles") }].compactMap { $0 }.joined(separator: " · ")).caption()
                         .lineLimit(1)
                 } else {
                     Image(systemName: "powerplug").font(.system(size: 30, weight: .light))
@@ -223,6 +223,16 @@ struct OverviewPage: View {
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    /// Mole's "Fair: High CPU, Disk Almost Full", word by word, so each fixed term can be translated.
+    private static func healthText(_ msg: String?) -> String {
+        guard let msg, !msg.isEmpty else { return "" }
+        func t(_ s: String) -> String { String(localized: String.LocalizationValue(s)) }
+        let parts = msg.components(separatedBy: ": ")
+        guard parts.count == 2 else { return t(msg) }
+        let issues = parts[1].components(separatedBy: ", ").map(t).joined(separator: String(localized: ", "))
+        return String(localized: "\(t(parts[0])): \(issues)")
     }
 
     private var networkCard: some View {

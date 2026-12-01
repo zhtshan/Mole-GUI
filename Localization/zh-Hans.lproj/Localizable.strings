@@ -451,3 +451,30 @@
 " and %lld more" = " 等另外 %lld 个";
 "Mole could not check this build folder, so it keeps it: %@" = "Mole 无法检查此构建文件夹，因此保留它：%@";
 "Mole could not check %lld build folders, so it keeps them: %@" = "Mole 无法检查 %lld 个构建文件夹，因此保留它们：%@";
+
+// 电池状态（Mole 读自 pmset）与健康度
+"charged" = "已充满";
+"charging" = "充电中";
+"discharging" = "使用电池";
+"finishing charge" = "即将充满";
+"AC attached" = "已接通电源";
+"Good" = "良好";
+"Fair" = "一般";
+"Poor" = "较差";
+
+// 健康评分说明（Mole cmd/status/metrics_health.go："等级: 问题, 问题"）
+"%@: %@" = "%@：%@";
+", " = "、";
+"Excellent" = "优秀";
+"Needs Attention" = "需要关注";
+"High CPU" = "CPU 占用高";
+"High Memory" = "内存占用高";
+"Memory Pressure" = "内存压力";
+"Critical Memory" = "内存严重不足";
+"Disk Almost Full" = "磁盘将满";
+"Disk SMART Failing" = "磁盘 SMART 异常";
+"Overheating" = "过热";
+"Heavy Disk IO" = "磁盘读写繁重";
+"Battery Service Soon" = "电池需要维修";
+"Restart Recommended" = "建议重启";
+"Health score %lld of 100, %@" = "健康评分 %lld/100，%@";
