@@ -55,10 +55,8 @@ save_whitelist_patterns() {
 
     ensure_user_file "$config_file"
 
-    echo -e "$header_text" > "$config_file"
-
+    local -a unique_patterns=()
     if [[ ${#patterns[@]} -gt 0 ]]; then
-        local -a unique_patterns=()
         for pattern in "${patterns[@]}"; do
             # Optimize also accepts path patterns for diagnostic exclusions, so
             # migrate only task IDs that this release explicitly retired.
@@ -77,13 +75,29 @@ save_whitelist_patterns() {
             [[ "$duplicate" == "true" ]] && continue
             unique_patterns+=("$pattern")
         done
+    fi
 
-        if [[ ${#unique_patterns[@]} -gt 0 ]]; then
-            printf '\n' >> "$config_file"
-            for pattern in "${unique_patterns[@]}"; do
-                echo "$pattern" >> "$config_file"
-            done
-        fi
+    # An existing list replaces the defaults, so truncating it in place and
+    # then failing a write (full disk, I/O error) left a partial list that the
+    # next run trusted as complete. Write the whole list beside the final file
+    # of any dotfile link chain and rename it into place.
+    local target tmp_file original_mode
+    target=$(mole_resolve_link_chain "$config_file") || return 1
+    original_mode=$("$STAT_BSD" -f '%Lp' "$target" 2> /dev/null || true)
+    tmp_file=$(mktemp "${target}.XXXXXX") || return 1
+    # mktemp creates 0600; keep the mode the list already had.
+    if [[ -n "$original_mode" ]]; then
+        chmod "$original_mode" "$tmp_file" 2> /dev/null || true
+    fi
+    # set -e does not apply inside this condition, so chain every write.
+    if ! {
+        echo -e "$header_text" &&
+            if [[ ${#unique_patterns[@]} -gt 0 ]]; then
+                printf '\n' && printf '%s\n' "${unique_patterns[@]}"
+            fi
+    } > "$tmp_file" || ! mv -f "$tmp_file" "$target"; then
+        rm -f "$tmp_file" # SAFE: exact mktemp-created whitelist scratch file
+        return 1
     fi
 }
 
@@ -138,9 +152,9 @@ pip Python package cache|$HOME/Library/Caches/pip/*|package_manager
 uv Python package cache|$HOME/.cache/uv/*|package_manager
 tealdeer tldr pages cache|$HOME/Library/Caches/tealdeer/tldr-pages|package_manager
 Homebrew downloaded packages|$HOME/Library/Caches/Homebrew/*|package_manager
-Yarn package manager cache|$HOME/.yarn/cache/*|package_manager
 Yarn v1 package cache|$HOME/Library/Caches/Yarn/*|package_manager
 pnpm package store|$HOME/Library/pnpm/store/*|package_manager
+Bun package cache|$HOME/.bun/install/cache/*|package_manager
 Composer PHP dependencies cache (legacy)|$HOME/.composer/cache/*|package_manager
 Composer PHP dependencies cache|$HOME/Library/Caches/composer/*|package_manager
 RubyGems package cache|$HOME/.gem/ruby/*/cache/*.gem|package_manager
@@ -148,6 +162,8 @@ RubyGems spec cache|$HOME/.gem/specs/*|package_manager
 Conda package metadata/tarball cache|$HOME/.conda/pkgs|package_manager
 Anaconda package metadata/tarball cache|$HOME/anaconda3/pkgs|package_manager
 Playwright browser binaries|$HOME/Library/Caches/ms-playwright*|ai_ml_cache
+Camoufox browser binaries|$HOME/Library/Caches/camoufox*|ai_ml_cache
+Cypress test runner binaries|$HOME/Library/Caches/Cypress*|ai_ml_cache
 Safari web browser cache|$HOME/Library/Caches/com.apple.Safari/*|browser_cache
 Chrome browser cache|$HOME/Library/Caches/Google/Chrome/*|browser_cache
 Firefox browser cache|$HOME/Library/Caches/Firefox/*|browser_cache
@@ -155,6 +171,7 @@ Brave browser cache|$HOME/Library/Caches/BraveSoftware/Brave-Browser/*|browser_c
 Surge proxy cache|$HOME/Library/Caches/com.nssurge.surge-mac/*|network_tools
 Surge configuration and data|$HOME/Library/Application Support/com.nssurge.surge-mac/*|network_tools
 Docker BuildX cache|$HOME/.docker/buildx/cache/*|container_cache
+Docker build cache and dangling images|$HOME/Library/Containers/com.docker.docker/Data|container_cache
 Podman container storage temp|$HOME/.local/share/containers/storage/tmp/*|container_cache
 Tart OCI/IPSW cache|$HOME/.tart/cache|container_cache
 Font cache|$HOME/Library/Caches/com.apple.FontRegistry/*|system_cache
@@ -359,13 +376,15 @@ manage_whitelist_categories() {
     if [[ "$mode" == "optimize" ]]; then
         items_source=$(get_optimize_whitelist_items)
         active_config_file="$WHITELIST_CONFIG_OPTIMIZE"
-        local display_config="${active_config_file/#$HOME/~}"
+        local display_config
+        display_config=$(mole_tilde_path "$active_config_file")
         menu_title="Whitelist Manager, Select optimize tasks to ignore
 ${GRAY}Edit: ${display_config}${NC}"
     else
         items_source=$(get_all_cache_items)
         active_config_file="$WHITELIST_CONFIG_CLEAN"
-        local display_config="${active_config_file/#$HOME/~}"
+        local display_config
+        display_config=$(mole_tilde_path "$active_config_file")
         # Naming the file was not enough: users read the category list as the
         # whole feature and did not know the file also takes arbitrary paths,
         # so a cache Mole cleans but does not list looked unprotectable
@@ -481,7 +500,7 @@ ${GRAY}Edit: ${display_config}, any path added there is protected too${NC}"
             if [[ $idx -ge 0 && $idx -lt ${#cache_patterns[@]} ]]; then
                 local pattern="${cache_patterns[$idx]}"
                 # Convert back to portable format with ~
-                pattern="${pattern/#$HOME/~}"
+                pattern=$(mole_tilde_path "$pattern")
                 selected_patterns+=("$pattern")
             fi
         done
@@ -513,7 +532,8 @@ ${GRAY}Edit: ${display_config}, any path added there is protected too${NC}"
     else
         summary_lines+=("Protected ${total_protected} caches")
     fi
-    local display_config="${active_config_file/#$HOME/~}"
+    local display_config
+    display_config=$(mole_tilde_path "$active_config_file")
     summary_lines+=("Config: ${GRAY}${display_config}${NC}")
 
     print_summary_block "${summary_lines[@]}"

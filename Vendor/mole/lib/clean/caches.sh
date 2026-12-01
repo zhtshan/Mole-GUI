@@ -52,9 +52,10 @@ check_tcc_permissions() {
         echo ""
         echo -e "${BLUE}First-time setup${NC}"
         echo -e "${GRAY}macOS will request permissions to access Library folders.${NC}"
-        echo -e "${GRAY}You may see ${GREEN}${#tcc_dirs[@]} permission dialogs${NC}${GRAY}, please approve them all.${NC}"
+        echo -e "${GRAY}You may see ${GREEN}${#tcc_dirs[@]} permission dialogs${NC}${GRAY}, allow each one so these caches can be cleaned.${NC}"
         echo ""
         echo -ne "${PURPLE}${ICON_ARROW}${NC} Press ${GREEN}Enter${NC} to continue: "
+        mole_report_program_status blocked permission
         read -r
         MOLE_SPINNER_PREFIX="" start_inline_spinner "Requesting permissions..."
         # Touch each directory to trigger prompts without deep scanning.
@@ -62,6 +63,7 @@ check_tcc_permissions() {
             [[ -d "$dir" ]] && command find "$dir" -maxdepth 1 -type d > /dev/null 2>&1
         done
         stop_inline_spinner
+        mole_report_program_status working
         echo ""
     fi
     # Mark as granted to avoid repeat prompts.
@@ -77,6 +79,13 @@ clean_service_worker_cache() {
     local delete_guard="${3:-}"
     local deadline_seconds="${4:-}"
     [[ ! -d "$cache_path" ]] && return 0
+    # A running Chromium browser holds this store; its SingletonLock sits one
+    # to three folders up (Google/Chrome, Arc/User Data). Asked again before
+    # each removal below, in a dry run too.
+    if app_support_path_held_by_singleton "$cache_path"; then
+        debug_log "Keeping $browser_name Service Worker cache, its owner is running: $cache_path"
+        return 0
+    fi
 
     # A lexical CacheStorage path below Application Support is not enough
     # authority for recursive deletion. Refuse a root reached through any
@@ -110,6 +119,7 @@ clean_service_worker_cache() {
     fi
 
     local cleaned_size=0
+    local cleaned_count=0
     local protected_count=0
     local guard_stopped=false
     while IFS= read -r cache_dir; do
@@ -174,6 +184,10 @@ clean_service_worker_cache() {
                 guard_stopped=true
                 break
             fi
+            if app_support_path_held_by_singleton "$cache_path"; then
+                debug_log "Keeping $browser_name Service Worker cache, its owner started: $cache_path"
+                break
+            fi
             if ! _mole_path_matches_identity \
                 "$cache_dir" "$expected_parent" "$expected_parent_id" \
                 "$expected_target_id"; then
@@ -182,7 +196,7 @@ clean_service_worker_cache() {
             fi
             if [[ "$DRY_RUN" == "true" ]]; then
                 if declare -f record_dry_run_cleanup_target > /dev/null 2>&1; then
-                    record_dry_run_cleanup_target "$cache_dir" "$size" 1 true || continue
+                    mole_record_user_sink_dry_run_target "$cache_dir" "$size" 1 true || continue
                 fi
             else
                 local remove_rc=0
@@ -195,6 +209,7 @@ clean_service_worker_cache() {
                 [[ $remove_rc -eq 0 ]] || continue
             fi
             cleaned_size=$((cleaned_size + size))
+            cleaned_count=$((cleaned_count + 1))
         fi
     done < "$candidates_file"
     if [[ $cleaned_size -gt 0 ]]; then
@@ -216,6 +231,7 @@ clean_service_worker_cache() {
             else
                 echo -e "  ${line_color}${ICON_SUCCESS}${NC} $browser_name Service Worker${NC} · $(colorize_human_size "${cleaned_human}")"
             fi
+            mole_add_cleaned_row "$cleaned_count" "$cleaned_size"
         else
             echo -e "  ${YELLOW}${ICON_DRY_RUN}${NC} $browser_name Service Worker, would clean $(colorize_human_size "$cleaned_human"), ${protected_count} protected"
         fi
@@ -263,7 +279,7 @@ discover_project_cache_roots() {
 
     while IFS= read -r root; do
         [[ -d "$root" ]] && roots+=("$root")
-    done < <(mole_purge_read_paths_config "$HOME/.config/mole/purge_paths")
+    done < <(mole_purge_read_paths_config "$HOME/.config/mole/purge_paths" 2> /dev/null)
 
     local _indicator_tmp
     _indicator_tmp=$(create_temp_file)
@@ -386,10 +402,21 @@ _process_project_cache_scan_file() {
 # decides cheaply whether the root is walkable at all, so the per-root scan
 # budget is not spent on a root that can only fail. Readable cloud roots keep
 # the normal scan; an unreadable one is still counted as a skipped root.
+# Reaching depth two means listing every provider folder at depth one, so an
+# online-only provider (a signed-out drive) is pruned there, as the scan
+# itself does, instead of failing the probe for the whole root.
 project_cache_root_is_walkable() {
     local root="${1%/}"
     [[ "$root" == "$HOME/Library/CloudStorage" ]] || return 0
     local probe_timeout="$MOLE_TIMEOUT_QUICK_DETECT_SEC"
+    local dataless_rc=0
+    mole_find_knows_dataless || dataless_rc=$?
+    mole_rc_signal "$dataless_rc" && return "$dataless_rc"
+    if [[ $dataless_rc -eq 0 ]]; then
+        run_with_timeout "$probe_timeout" "$FIND_BSD" -P "$root" -maxdepth 2 \
+            -flags +dataless -prune -o -depth 2 -type d -print -quit < /dev/null > /dev/null 2>&1
+        return
+    fi
     run_with_timeout "$probe_timeout" "$FIND_BSD" -P "$root" -mindepth 2 -maxdepth 2 \
         -type d -print -quit < /dev/null > /dev/null 2>&1
 }
@@ -408,10 +435,19 @@ scan_project_cache_root() {
     # Build outputs and package stores (target, .build, .gradle, Index.noindex,
     # _cacache) never hold a project cache worth cleaning, but on a typical
     # projects folder they can be half of the directories walked, enough to push
-    # the scan past its timeout on a busy disk and skip the whole root.
+    # the scan past its timeout on a busy disk and skip the whole root. Leave
+    # .tmp staging trees alone too: unreadable File Provider internals must not
+    # make an otherwise readable CloudStorage root fail its scan. Online-only
+    # (dataless) folders are pruned too: entering one makes its File Provider
+    # fetch it, which pushed a streaming Google Drive past the budget (#2042).
+    local -a dataless_test=(-false)
+    local dataless_rc=0
+    mole_find_knows_dataless || dataless_rc=$?
+    mole_rc_signal "$dataless_rc" && return "$dataless_rc"
+    [[ $dataless_rc -ne 0 ]] || dataless_test=(-flags +dataless)
     local -a find_args=(
         "$FIND_BSD" -P "$root" -maxdepth 9 -mount
-        "(" -name "Library" -o -name ".Trash" -o -name "node_modules" -o -name ".git" -o -name ".svn" -o -name ".hg" -o -name ".venv" -o -name "venv" -o -name ".pnpm-store" -o -name ".fvm" -o -name "DerivedData" -o -name "Pods" -o -name "miniconda3" -o -name "anaconda3" -o -name "miniforge3" -o -name "mambaforge" -o -name "site-packages" -o -name "target" -o -name ".build" -o -name ".gradle" -o -name "Index.noindex" -o -name "_cacache" ")"
+        "(" -name "Library" -o -name ".Trash" -o -name "node_modules" -o -name ".tmp" -o -name ".git" -o -name ".svn" -o -name ".hg" -o -name ".venv" -o -name "venv" -o -name ".pnpm-store" -o -name ".fvm" -o -name "DerivedData" -o -name "Pods" -o -name "miniconda3" -o -name "anaconda3" -o -name "miniforge3" -o -name "mambaforge" -o -name "site-packages" -o -name "target" -o -name ".build" -o -name ".build-*" -o -name ".gradle" -o -name "Index.noindex" -o -name "_cacache" -o "${dataless_test[@]}" ")"
         -prune -o
         -type d
         "(" -name ".next" -o -name "__pycache__" -o -name ".dart_tool" ")"
@@ -509,13 +545,46 @@ _project_cache_path_is_ascii() {
     [[ "$1" != *[![:print:]]* ]]
 }
 
+# Both the Git index and the cleanup pass need the visible children of .next/cache.
+# A shell glob would open the cache even if the initial walk had pruned it.
+_project_cache_list_next_children() {
+    local next_dir="$1"
+    local children_file="$2"
+    local deadline="${3:-}"
+    local cache_dir="$next_dir/cache"
+    : > "$children_file" || return 1
+    [[ ! -L "$next_dir" && ! -L "$cache_dir" && -d "$cache_dir" ]] || return 0
+
+    local probe_rc=0
+    local -a dataless_test=(-false)
+    mole_find_knows_dataless || probe_rc=$?
+    mole_rc_signal "$probe_rc" && return "$probe_rc"
+    if mole_rc_timeout "$probe_rc"; then
+        debug_log "Keeping Next.js cache, dataless flag probe timed out: $cache_dir"
+        return 0
+    fi
+    [[ $probe_rc -ne 0 ]] || dataless_test=(-flags +dataless)
+
+    local list_timeout list_rc=0
+    list_timeout=$(_mole_timeout_with_deadline "$MOLE_TIMEOUT_QUICK_DETECT_SEC" "$deadline") || return 0
+    # Test depth on the output branch so the cache root can be pruned too.
+    run_with_timeout "$list_timeout" "$FIND_BSD" -P -s "$cache_dir" -maxdepth 1 \
+        "${dataless_test[@]}" -prune -o -depth 1 ! -name '.*' -print0 \
+        < /dev/null > "$children_file" 2> /dev/null || list_rc=$?
+    mole_rc_signal "$list_rc" && return "$list_rc"
+    if [[ $list_rc -ne 0 ]]; then
+        debug_log "Keeping Next.js cache, child listing incomplete (status $list_rc): $cache_dir"
+        : > "$children_file" || return 1
+    fi
+}
+
 # Build the index for every candidate a matches file will reach. All Git
 # listings share the deadline given; a repository that cannot be listed in
 # time, or whose listing fails, marks its candidates unknown. Signals propagate.
 project_cache_build_git_index() {
     local matches_file="$1"
     local index_file="$2"
-    local deadline="$3"
+    local git_deadline="$3"
     local work_dir=""
     : > "$index_file" || return 1
     work_dir=$(create_temp_dir) || return 1
@@ -523,6 +592,8 @@ project_cache_build_git_index() {
     local -a logical_roots=() physical_roots=()
     local record_root="" cache_dir="" candidate="" physical="" repo="" i
     local candidates_file="$work_dir/candidates"
+    local next_children_file="$work_dir/next-children"
+    local next_list_budget="$MOLE_TIMEOUT_HINT_SCAN_SEC"
     : > "$candidates_file"
     while IFS=$'\t' read -r record_root cache_dir; do
         [[ -n "$record_root" && -n "$cache_dir" ]] || continue
@@ -543,17 +614,20 @@ project_cache_build_git_index() {
         local -a candidates=()
         case "${cache_dir##*/}" in
             ".next")
-                # A linked cache folder puts its children in another tree that
-                # this repository cannot answer for; keep all of them.
-                if [[ -L "$cache_dir/cache" ]]; then
-                    for candidate in "$cache_dir/cache"/*; do
-                        printf 'U%s\n' "$candidate" >> "$index_file"
-                    done
-                    continue
+                local list_started=$SECONDS list_rc=0
+                _project_cache_list_next_children "$cache_dir" "$next_children_file" \
+                    "$((list_started + next_list_budget))" || list_rc=$?
+                if [[ $list_rc -ne 0 ]]; then
+                    rm -rf "$work_dir" # SAFE: exact mktemp-created project cache index scratch directory
+                    return "$list_rc"
                 fi
-                for candidate in "$cache_dir/cache"/*; do
-                    [[ -e "$candidate" || -L "$candidate" ]] && candidates+=("$candidate")
-                done
+                # A slow Next.js cache must not use the time reserved for Git.
+                local list_elapsed=$((SECONDS - list_started))
+                next_list_budget=$((next_list_budget - list_elapsed))
+                git_deadline=$((git_deadline + list_elapsed))
+                while IFS= read -r -d '' candidate; do
+                    candidates+=("$candidate")
+                done < "$next_children_file"
                 ;;
             "__pycache__") candidates=("$cache_dir") ;;
             ".dart_tool")
@@ -586,7 +660,7 @@ project_cache_build_git_index() {
                     local probe_rc=2
                     if [[ -d "$candidate" && ! -L "$candidate" ]]; then
                         probe_rc=0
-                        mole_path_has_git_tracked_files "$candidate" "$deadline" || probe_rc=$?
+                        mole_path_has_git_tracked_files "$candidate" "$git_deadline" || probe_rc=$?
                         if [[ $probe_rc -gt 128 ]]; then
                             rm -rf "$work_dir" # SAFE: exact mktemp-created project cache index scratch directory
                             return "$probe_rc"
@@ -611,7 +685,7 @@ project_cache_build_git_index() {
     _project_cache_index_flush_group() {
         [[ -n "$current_repo" && -s "$group_file" ]] || return 0
         listing_rc=0
-        mole_git_ls_files "$current_repo" "$deadline" "$current_repo" -z -- . \
+        mole_git_ls_files "$current_repo" "$git_deadline" "$current_repo" -z -- . \
             > "$listing_file" || listing_rc=$?
         # git exits 128 for its own fatal errors (a dangling worktree link,
         # an unsafe repository); only 129 and above come from a signal.
@@ -732,7 +806,12 @@ _project_cache_final_guard() {
         repo="$MOLE_GIT_REPO_ROOT"
         [[ "$repo" != "$physical" ]] || return 1
         mole_git_path_spec "$repo" "$physical"
-        evidence=$(mole_git_ls_files "$repo" "$git_deadline" "$repo" -- "$MOLE_GIT_PATH_SPEC") || rc=$?
+        # Out here, not in the subshell below, so later guards reuse the answer.
+        mole_git_selected_developer_dir "$git_deadline" || rc=$?
+        [[ $rc -le 128 ]] || return "$rc"
+        if [[ $rc -eq 0 ]]; then
+            evidence=$(mole_git_ls_files "$repo" "$git_deadline" "$repo" -- "$MOLE_GIT_PATH_SPEC") || rc=$?
+        fi
         [[ $rc -le 128 ]] || return "$rc"
         if [[ $rc -ne 0 || -n "$evidence" ]]; then
             debug_log "Keeping project cache after Git recheck: $path (status $rc)"
@@ -841,13 +920,15 @@ process_project_cache_matches() {
     # lookup scans this string, so it holds only what can change a decision.
     _project_cache_git_index=$'\n'"$(grep -E '^[TC]' "$index_file" || true)"$'\n'
     local process_rc=0
-    _process_project_cache_matches_indexed "$matches_file" || process_rc=$?
+    # The index is in memory now. Reuse its scratch file for each fresh listing.
+    _process_project_cache_matches_indexed "$matches_file" "$index_file" || process_rc=$?
     rm -f "$index_file" # SAFE: exact scratch file created by create_temp_file above
     return "$process_rc"
 }
 
 _process_project_cache_matches_indexed() {
     local matches_file="$1"
+    local next_children_file="$2"
 
     local current_python_root=""
     local -a current_python_dirs=()
@@ -860,8 +941,14 @@ _process_project_cache_matches_indexed() {
                 flush_python_group_if_needed "$current_python_root" current_python_dirs || return $?
                 current_python_root=""
                 current_python_dirs=()
-                if [[ -d "$cache_dir/cache" ]]; then
-                    clean_project_cache_target "$cache_dir/cache"/* "Next.js build cache" || return $?
+                _project_cache_list_next_children "$cache_dir" "$next_children_file" || return $?
+                local -a next_children=()
+                local next_child
+                while IFS= read -r -d '' next_child; do
+                    next_children+=("$next_child")
+                done < "$next_children_file"
+                if [[ ${#next_children[@]} -gt 0 ]]; then
+                    clean_project_cache_target "${next_children[@]}" "Next.js build cache" || return $?
                 fi
                 ;;
             "__pycache__")
@@ -957,7 +1044,7 @@ clean_python_bytecode_cache_group() {
         [[ $guard_rc -eq 0 ]] || continue
         if [[ "$DRY_RUN" == "true" ]]; then
             if declare -f record_dry_run_cleanup_target > /dev/null 2>&1; then
-                record_dry_run_cleanup_target "$cache_dir" "$size_kb" 1 true || continue
+                mole_record_user_sink_dry_run_target "$cache_dir" "$size_kb" 1 true || continue
             elif declare -f register_dry_run_cleanup_target > /dev/null 2>&1; then
                 register_dry_run_cleanup_target "$cache_dir" || continue
             fi
@@ -979,6 +1066,7 @@ clean_python_bytecode_cache_group() {
     if [[ $removed_count -eq 0 ]]; then
         return 0
     fi
+    stop_section_spinner
 
     local size_human
     size_human=$(bytes_to_human "$((total_size_kb * 1024))")
@@ -997,17 +1085,17 @@ clean_python_bytecode_cache_group() {
         fi
 
         if [[ $skipped_count -gt 0 ]]; then
-            echo -e "  ${YELLOW}${ICON_DRY_RUN}${NC} Python bytecode cache · ${display_root}${NC} · ${YELLOW}${removed_count} dirs, $(colorize_human_size "$size_human") ${YELLOW}dry, ${skipped_count} skipped${NC}"
+            echo -e "  ${YELLOW}${ICON_DRY_RUN}${NC} Python bytecode cache · ${display_root}${NC} · ${YELLOW}$(mole_count_label "${removed_count}" dir), $(colorize_human_size "$size_human") ${YELLOW}dry, ${skipped_count} skipped${NC}"
         else
-            echo -e "  ${YELLOW}${ICON_DRY_RUN}${NC} Python bytecode cache · ${display_root}${NC} · ${YELLOW}${removed_count} dirs, $(colorize_human_size "$size_human") ${YELLOW}dry${NC}"
+            echo -e "  ${YELLOW}${ICON_DRY_RUN}${NC} Python bytecode cache · ${display_root}${NC} · ${YELLOW}$(mole_count_label "${removed_count}" dir), $(colorize_human_size "$size_human") ${YELLOW}dry${NC}"
         fi
     else
         local line_color
         line_color=$(cleanup_result_color_kb "$total_size_kb")
         if [[ $skipped_count -gt 0 ]]; then
-            echo -e "  ${line_color}${ICON_SUCCESS}${NC} Python bytecode cache · ${display_root}${NC} · ${line_color}${removed_count} dirs, $(colorize_human_size "${size_human}"), ${skipped_count} skipped"
+            echo -e "  ${line_color}${ICON_SUCCESS}${NC} Python bytecode cache · ${display_root}${NC} · ${line_color}$(mole_count_label "${removed_count}" dir), $(colorize_human_size "${size_human}"), ${skipped_count} skipped"
         else
-            echo -e "  ${line_color}${ICON_SUCCESS}${NC} Python bytecode cache · ${display_root}${NC} · ${line_color}${removed_count} dirs, $(colorize_human_size "${size_human}")"
+            echo -e "  ${line_color}${ICON_SUCCESS}${NC} Python bytecode cache · ${display_root}${NC} · ${line_color}$(mole_count_label "${removed_count}" dir), $(colorize_human_size "${size_human}")"
         fi
     fi
 
@@ -1026,6 +1114,145 @@ clean_project_caches() {
         start_inline_spinner "Searching project caches..."
     fi
 
+    local scan_manifest="" scan_rc=0
+    if [[ -n "$_MOLE_PROJECT_CACHE_PREFETCH_PID" ]]; then
+        scan_manifest="$_MOLE_PROJECT_CACHE_PREFETCH_MANIFEST"
+        _wait_project_cache_prefetch || scan_rc=$?
+        if [[ $_MOLE_PROJECT_CACHE_PREFETCH_SIGNAL -ge 128 ]]; then
+            # Interrupted while waiting: stop the scan, as the inline scan's
+            # own traps would, and let the step record the cancellation.
+            scan_rc=$_MOLE_PROJECT_CACHE_PREFETCH_SIGNAL
+            stop_project_cache_prefetch
+            if [[ -t 1 ]]; then
+                stop_inline_spinner
+            fi
+            return "$scan_rc"
+        fi
+        rm -f "$_MOLE_PROJECT_CACHE_PREFETCH_DONE" # SAFE: exact scratch file created by create_temp_file
+        _MOLE_PROJECT_CACHE_PREFETCH_PID=""
+        _MOLE_PROJECT_CACHE_PREFETCH_MANIFEST=""
+        _MOLE_PROJECT_CACHE_PREFETCH_DONE=""
+    elif scan_manifest=$(create_temp_file); then
+        scan_project_cache_roots "$scan_manifest" || scan_rc=$?
+    else
+        scan_manifest=""
+    fi
+
+    local collect_rc=0
+    if [[ $scan_rc -ge 128 ]]; then
+        collect_rc=$scan_rc
+    elif [[ -s "$scan_manifest" ]]; then
+        # Checking the matches took 1.1s before the first row; the spinner
+        # stays up until a row prints (rows stop it themselves).
+        if [[ -t 1 ]]; then start_section_spinner "Checking project caches..."; fi
+        collect_project_cache_scans "$scan_manifest" || collect_rc=$?
+    fi
+    if [[ -t 1 ]]; then
+        stop_inline_spinner
+    fi
+    if [[ -n "$scan_manifest" ]]; then
+        rm -f "$scan_manifest" # SAFE: exact scratch file created by create_temp_file
+    fi
+    return "$collect_rc"
+}
+
+# The scan only reads project roots, which no section before Developer tools
+# writes, so perform_cleanup starts it early. Matches are rechecked at the sink.
+_MOLE_PROJECT_CACHE_PREFETCH_PID=""
+_MOLE_PROJECT_CACHE_PREFETCH_MANIFEST=""
+# Written when the scan exits. Bash frees a finished job's PID at once, so
+# stop signals the PID only while this is still empty.
+_MOLE_PROJECT_CACHE_PREFETCH_DONE=""
+_MOLE_PROJECT_CACHE_PREFETCH_SIGNAL=0
+
+start_project_cache_prefetch() {
+    [[ -z "$_MOLE_PROJECT_CACHE_PREFETCH_PID" ]] || return 0
+    local scan_manifest done_marker
+    scan_manifest=$(create_temp_file) || return 0
+    if ! done_marker=$(create_temp_file); then
+        rm -f "$scan_manifest" # SAFE: exact scratch file created by create_temp_file
+        return 0
+    fi
+    _MOLE_PROJECT_CACHE_PREFETCH_MANIFEST="$scan_manifest"
+    _MOLE_PROJECT_CACHE_PREFETCH_DONE="$done_marker"
+
+    # A signal between the launch and the PID assignment would reach the
+    # caller's trap with no PID to stop, so hold it until both are set.
+    local launch_signal=0 previous_int_trap previous_term_trap
+    previous_int_trap=$(trap -p INT || true)
+    previous_term_trap=$(trap -p TERM || true)
+    trap 'launch_signal=130' INT
+    trap 'launch_signal=143' TERM
+    {
+        # Mark every exit, including a TERM before the scan installs its own
+        # traps and an errexit abort.
+        trap 'printf "done\n" > "$done_marker"' EXIT
+        trap 'exit 143' TERM
+        local scan_rc=0
+        scan_project_cache_roots "$scan_manifest" || scan_rc=$?
+        exit "$scan_rc"
+    } < /dev/null > /dev/null 2>&1 &
+    _MOLE_PROJECT_CACHE_PREFETCH_PID=$!
+    trap - INT TERM
+    # eval: restore caller traps captured by $(trap -p)
+    [[ -n "$previous_int_trap" ]] && eval "$previous_int_trap"
+    [[ -n "$previous_term_trap" ]] && eval "$previous_term_trap"
+
+    if [[ $launch_signal -ge 128 ]]; then
+        stop_project_cache_prefetch
+        if [[ $launch_signal -eq 130 ]]; then
+            kill -INT $$
+        else
+            kill -TERM $$
+        fi
+    fi
+    return 0
+}
+
+# Returns the scan's own status and sets _MOLE_PROJECT_CACHE_PREFETCH_SIGNAL
+# when INT or TERM arrives first. wait reads the status bash saved for the
+# job, so a reused PID is never polled.
+_wait_project_cache_prefetch() {
+    _MOLE_PROJECT_CACHE_PREFETCH_SIGNAL=0
+    local wait_signal=0 wait_rc=0 previous_int_trap previous_term_trap
+    previous_int_trap=$(trap -p INT || true)
+    previous_term_trap=$(trap -p TERM || true)
+    trap 'wait_signal=130' INT
+    trap 'wait_signal=143' TERM
+    wait "$_MOLE_PROJECT_CACHE_PREFETCH_PID" 2> /dev/null || wait_rc=$?
+    trap - INT TERM
+    # eval: restore caller traps captured by $(trap -p)
+    [[ -n "$previous_int_trap" ]] && eval "$previous_int_trap"
+    [[ -n "$previous_term_trap" ]] && eval "$previous_term_trap"
+    _MOLE_PROJECT_CACHE_PREFETCH_SIGNAL=$wait_signal
+    return "$wait_rc"
+}
+
+stop_project_cache_prefetch() {
+    local prefetch_pid="$_MOLE_PROJECT_CACHE_PREFETCH_PID"
+    local scan_manifest="$_MOLE_PROJECT_CACHE_PREFETCH_MANIFEST"
+    local done_marker="$_MOLE_PROJECT_CACHE_PREFETCH_DONE"
+    _MOLE_PROJECT_CACHE_PREFETCH_PID=""
+    _MOLE_PROJECT_CACHE_PREFETCH_MANIFEST=""
+    _MOLE_PROJECT_CACHE_PREFETCH_DONE=""
+    if [[ -n "$prefetch_pid" ]]; then
+        if [[ -n "$done_marker" && ! -s "$done_marker" ]]; then
+            kill -TERM "$prefetch_pid" 2> /dev/null || true
+        fi
+        wait "$prefetch_pid" 2> /dev/null || true
+    fi
+    if [[ -n "$scan_manifest" ]]; then
+        rm -f "$scan_manifest" # SAFE: exact scratch file created by create_temp_file
+    fi
+    if [[ -n "$done_marker" ]]; then
+        rm -f "$done_marker" # SAFE: exact scratch file created by create_temp_file
+    fi
+    return 0
+}
+
+# Writes one "<status>\t<matches file>" line per root, then "skipped\t<count>".
+scan_project_cache_roots() {
+    local scan_manifest="$1"
     local -a scan_roots=()
     local root
     while IFS= read -r root; do
@@ -1033,9 +1260,6 @@ clean_project_caches() {
     done < <(discover_project_cache_roots)
 
     if [[ ${#scan_roots[@]} -eq 0 ]]; then
-        if [[ -t 1 ]]; then
-            stop_inline_spinner
-        fi
         return 0
     fi
 
@@ -1154,18 +1378,38 @@ clean_project_caches() {
     fi
     _restore_project_cache_scan_traps
 
-    if [[ -t 1 ]]; then
-        stop_inline_spinner
-    fi
-
     if [[ $scan_interrupt_status -ge 128 ]]; then
         local pending_file
-        for pending_file in "${root_matches_files[@]}"; do
+        for pending_file in "${root_matches_files[@]+"${root_matches_files[@]}"}"; do
             rm -f "$pending_file" # SAFE: exact scratch file created by create_temp_file above
         done
         return "$scan_interrupt_status"
     fi
 
+    local scan_index
+    {
+        for ((scan_index = 0; scan_index < ${#root_matches_files[@]}; scan_index++)); do
+            printf '%s\t%s\n' "${scan_statuses[$scan_index]:-1}" "${root_matches_files[$scan_index]}"
+        done
+        printf 'skipped\t%s\n' "$failed_scan_count"
+    } > "$scan_manifest"
+}
+
+collect_project_cache_scans() {
+    local scan_manifest="$1"
+    local -a root_matches_files=() scan_statuses=()
+    local failed_scan_count=0 manifest_status manifest_value
+    while IFS=$'\t' read -r manifest_status manifest_value; do
+        if [[ "$manifest_status" == "skipped" ]]; then
+            failed_scan_count="$manifest_value"
+            continue
+        fi
+        scan_statuses+=("$manifest_status")
+        root_matches_files+=("$manifest_value")
+    done < "$scan_manifest"
+    [[ "$failed_scan_count" =~ ^[0-9]+$ ]] || failed_scan_count=0
+
+    local root_matches_file
     local scan_index
     for ((scan_index = 0; scan_index < ${#root_matches_files[@]}; scan_index++)); do
         local preflight_rc="${scan_statuses[$scan_index]:-1}"
@@ -1200,6 +1444,7 @@ clean_project_caches() {
     done
 
     if [[ $failed_scan_count -gt 0 ]]; then
+        stop_section_spinner
         local scan_noun="root scans"
         if [[ $failed_scan_count -eq 1 ]]; then
             scan_noun="root scan"

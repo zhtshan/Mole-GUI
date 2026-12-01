@@ -20,14 +20,14 @@ ensure_config_template() {
     if [[ ! -f "$PURGE_PATHS_CONFIG" ]]; then
         if ! write_purge_config "# Mole Purge Paths - Directories to scan for project artifacts
 # Add one path per line (supports ~ for home directory)
-# Delete all paths or this file to use defaults
+# Delete all paths to use defaults
 #
 # Example:
 # ~/Documents/MyProjects
 # ~/Work/ClientA
 # ~/Work/ClientB
 "; then
-            echo -e "${YELLOW}${ICON_WARNING}${NC} Could not initialize ${PURGE_PATHS_CONFIG/#$HOME/~}" >&2
+            echo -e "${YELLOW}${ICON_WARNING}${NC} Could not initialize $(mole_tilde_path "$PURGE_PATHS_CONFIG")" >&2
         fi
     fi
 }
@@ -36,7 +36,8 @@ ensure_config_template() {
 manage_purge_paths() {
     ensure_config_template
 
-    local display_config="${PURGE_PATHS_CONFIG/#$HOME/~}"
+    local display_config
+    display_config=$(mole_tilde_path "$PURGE_PATHS_CONFIG")
 
     # Clear screen
     if [[ -t 1 ]]; then
@@ -54,7 +55,8 @@ manage_purge_paths() {
 
     if [[ ${#PURGE_SEARCH_PATHS[@]} -gt 0 ]]; then
         for path in "${PURGE_SEARCH_PATHS[@]}"; do
-            local display_path="${path/#$HOME/~}"
+            local display_path
+            display_path=$(mole_tilde_path "$path")
             if [[ -d "$path" ]]; then
                 echo -e "  ${GREEN}${ICON_SUCCESS}${NC} $display_path"
             else
@@ -66,7 +68,7 @@ manage_purge_paths() {
     # Check if using custom config
     local custom_count=0
     if [[ -f "$PURGE_PATHS_CONFIG" ]]; then
-        while IFS= read -r line; do
+        while IFS= read -r line || [[ -n "$line" ]]; do
             line="${line#"${line%%[![:space:]]*}"}"
             line="${line%"${line##*[![:space:]]}"}"
             [[ -z "$line" || "$line" =~ ^# ]] && continue
@@ -84,7 +86,7 @@ manage_purge_paths() {
     echo ""
     echo -e "${YELLOW}Default Paths:${NC}"
     for path in "${DEFAULT_PURGE_SEARCH_PATHS[@]}"; do
-        echo -e "  ${GRAY}-${NC} ${path/#$HOME/~}"
+        echo -e "  ${GRAY}-${NC} $(mole_tilde_path "$path")"
     done
 
     echo ""
@@ -100,8 +102,13 @@ manage_purge_paths() {
     # Wait for user to read
     sleep 1
 
-    # Open editor
-    "$editor" "$PURGE_PATHS_CONFIG"
+    # Keep literal executable paths (including spaces) working. Otherwise,
+    # interpret the user's editor command while passing the config only as data.
+    if command -v "$editor" > /dev/null 2>&1; then
+        "$editor" "$PURGE_PATHS_CONFIG" || return $?
+    else
+        /bin/bash -c "$editor \"\$@\"" mole-editor "$PURGE_PATHS_CONFIG" || return $?
+    fi
 
     # Reload and show updated status
     load_purge_config
