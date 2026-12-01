@@ -52,6 +52,51 @@ struct SettingsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            GlowCard(glow: .graphite, style: .plain, padding: 22) {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Appearance").cardTitle()
+                        Text("The colour scheme and how the big numbers look across Burrow.").caption()
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], alignment: .leading, spacing: 10) {
+                        ForEach(Palette.allCases, id: \.self) { scheme in
+                            Button { withAnimation(Motion.quick) { palette = scheme.rawValue } } label: {
+                                SchemeChip(scheme: scheme, selected: palette == scheme.rawValue)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(scheme.title) colour scheme")
+                            .accessibilityAddTraits(palette == scheme.rawValue ? .isSelected : [])
+                        }
+                    }
+                    HStack(spacing: 24) {
+                        Text("Numbers").font(.system(size: 13))
+                        Spacer()
+                        DotMatrixText(text: "42.0", dot: 3)
+                        Picker("Style", selection: $plainNumerals) {
+                            Text("Dots").tag(false)
+                            Text("Plain").tag(true)
+                        }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        HStack(spacing: 8) {
+                            ForEach(NumeralStyle.colors, id: \.name) { option in
+                                Button { numeralColor = option.name } label: {
+                                    Circle().fill(option.color).frame(width: 18, height: 18)
+                                        .overlay {
+                                            Circle().strokeBorder(.white, lineWidth: 2).padding(-4)
+                                                .opacity(numeralColor == option.name ? 1 : 0)
+                                        }
+                                        .frame(width: 26, height: 26).contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .help(option.name.capitalized)
+                                .accessibilityLabel("\(option.name.capitalized) numbers")
+                                .accessibilityAddTraits(numeralColor == option.name ? .isSelected : [])
+                            }
+                        }
+                    }
+                }
+            }
+
             HStack(alignment: .top, spacing: 18) {
                 PathListCard(title: "Protected paths",
                              caption: "Clean, Optimize and Slim never touch these. Wildcards like * work.",
@@ -134,51 +179,6 @@ struct SettingsPage: View {
                     }
                     .toggleStyle(.switch).controlSize(.small)
                     .fixedSize()
-                }
-            }
-
-            GlowCard(glow: .graphite, style: .plain, padding: 22) {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Appearance").cardTitle()
-                        Text("The colour scheme and how the big numbers look across Burrow.").caption()
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], alignment: .leading, spacing: 10) {
-                        ForEach(Palette.allCases, id: \.self) { scheme in
-                            Button { withAnimation(Motion.quick) { palette = scheme.rawValue } } label: {
-                                SchemeChip(scheme: scheme, selected: palette == scheme.rawValue)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(scheme.title) colour scheme")
-                            .accessibilityAddTraits(palette == scheme.rawValue ? .isSelected : [])
-                        }
-                    }
-                    HStack(spacing: 24) {
-                        Text("Numbers").font(.system(size: 13))
-                        Spacer()
-                        DotMatrixText(text: "42.0", dot: 3)
-                        Picker("Style", selection: $plainNumerals) {
-                            Text("Dots").tag(false)
-                            Text("Plain").tag(true)
-                        }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize()
-                        HStack(spacing: 8) {
-                            ForEach(NumeralStyle.colors, id: \.name) { option in
-                                Button { numeralColor = option.name } label: {
-                                    Circle().fill(option.color).frame(width: 18, height: 18)
-                                        .overlay {
-                                            Circle().strokeBorder(.white, lineWidth: 2).padding(-4)
-                                                .opacity(numeralColor == option.name ? 1 : 0)
-                                        }
-                                        .frame(width: 26, height: 26).contentShape(Circle())
-                                }
-                                .buttonStyle(.plain)
-                                .help(option.name.capitalized)
-                                .accessibilityLabel("\(option.name.capitalized) numbers")
-                                .accessibilityAddTraits(numeralColor == option.name ? .isSelected : [])
-                            }
-                        }
-                    }
                 }
             }
         }
