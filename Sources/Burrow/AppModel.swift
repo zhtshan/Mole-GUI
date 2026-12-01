@@ -115,7 +115,7 @@ final class AppModel: ObservableObject {
         // A window left open for days still gets fresh results when the user comes back to it.
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
                                                queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { Task { await self?.refreshStale() } }
+            MainActor.assumeIsolated { Task<Void, Never> { await self?.refreshStale() } }
         }
     }
 
