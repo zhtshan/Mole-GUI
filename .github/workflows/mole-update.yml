@@ -73,4 +73,4 @@ jobs:
           git commit -m "Burrow $APP: Mole $MOLE"
           git push
           gh release create "v$APP" build/Burrow.dmg build/Burrow.zip build/appcast.xml \
-            --title "Burrow $APP" --notes-file build/notes.md
+            --title "Burrow (Mole-GUI) $APP" --notes-file build/notes.md

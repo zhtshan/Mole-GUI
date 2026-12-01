@@ -5,7 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Burrow (Mole-GUI): agent instructions
 
 Burrow is a native SwiftUI macOS app that gives a premium GUI to the Mole cleaner CLI
-(github.com/tw93/Mole, GPL-3.0). Repo: github.com/khan-umirzakoff/Mole-GUI, public, GPL-3.0.
+(github.com/tw93/Mole, GPL-3.0). Repo: github.com/zhtshan/Mole-GUI, public, GPL-3.0, a fork of
+github.com/khan-umirzakoff/Mole-GUI; releases and updates come from this fork.
 Everything about this project is written here or in this repository, never in other projects'
 folders or memories.
 
@@ -20,7 +21,10 @@ folders or memories.
   `RunSheet.swift`, `Shared.swift`.
 - `Sources/Burrow/Tour.swift`: the `-tour <folder>` walk used by `scripts/demo-video.sh`; it only
   navigates and replays a recorded run, never starts a Mole action or scan.
-- `Vendor/mole`: the bundled Mole engine (`VERSION` file). Do not edit it; update it as a whole.
+- `Vendor/mole`: the bundled Mole engine (`VERSION` file). Do not edit it; update it as a whole with
+  `scripts/update-mole.sh` (newest plain `V1.2.3` release of tw93/Mole: `bin/`, `lib/`, `mole`,
+  `LICENSE` from the tag, arm64 `analyze`/`status` binaries checked against `SHA256SUMS` as
+  `bin/*-go`; prints the new version, or nothing when current).
 - `scripts/bundle.sh` builds `build/Burrow.app` (release binary + Mole + icon, ad-hoc signed).
 
 ## Build rules
@@ -57,16 +61,33 @@ screenshots of every page and the diff, never by Codex (no design taste); Codex 
 engine/backend code.
 
 ## Releases
-GitHub releases carry `Burrow.dmg` (`scripts/dmg.sh`), `Burrow.zip`
-(`ditto -c -k --keepParent build/Burrow.app`) and `appcast.xml` (`scripts/appcast.sh`). Bump
-`VERSION`, build, test, zip, run `scripts/appcast.sh`, then `gh release create v<version>` with all
-three. Every installed Burrow reads `releases/latest/download/appcast.xml` (Sparkle 2, a binary
-target in Package.swift; the package itself clones Sparkle's whole history) and updates itself on
-quit, so a release without `appcast.xml` stalls every user on the old version. The update zip is
-signed with the EdDSA key in the owner's login Keychain (`generate_keys`, public key in
-`scripts/bundle.sh`); lose it and updates stop: keep an export (`generate_keys -x <file>`) off this
-Mac. Test an update end to end with a copy that has another bundle id and a local http appcast
+Burrow's version is Mole's version: `VERSION` equals `Vendor/mole/VERSION`, and a release is made
+when Mole has a new one. GitHub releases carry `Burrow.dmg` (`scripts/dmg.sh`), `Burrow.zip`
+(`ditto -c -k --keepParent build/Burrow.app build/Burrow.zip`) and `appcast.xml`
+(`scripts/appcast.sh`); the notes are Mole's Chinese changelog (`scripts/mole-notes.sh <version>`).
+- Automatic: `.github/workflows/mole-update.yml` runs at 00, 08 and 16 UTC (and by hand). A Linux job
+  runs `scripts/update-mole.sh`; only on a new Mole does a `macos-26-intel` job vendor it, set
+  `VERSION`, `swift test --skip SessionTests` (they need Steam), build (`bundle.sh` cross-compiles
+  `--arch arm64`), commit `Burrow <v>: Mole <v>` to `main` and `gh release create`. arm64 runners
+  kept timing out in the queue, hence Intel. CI's Xcode 26 Swift is older than the local 6.4
+  toolchain and rejects code it accepts (an ambiguous `Task {}`): trigger the workflow after Swift
+  changes. Do not push to `main` while it runs, or its own push fails and no release is made.
+- To force a release, roll `Vendor/mole` back one Mole version, push and trigger the workflow.
+- By hand: set `VERSION`, `scripts/bundle.sh`, the `ditto` zip, `scripts/appcast.sh`,
+  `scripts/dmg.sh`, then `gh release create v<version> build/Burrow.dmg build/Burrow.zip
+  build/appcast.xml --title "Burrow (Mole-GUI) <version>" --notes-file <notes>`. Never a draft or pre-release: `releases/latest` skips them.
+
+Every installed Burrow reads `github.com/zhtshan/Mole-GUI/releases/latest/download/appcast.xml`
+(Sparkle 2, a binary target in Package.swift; the package itself clones Sparkle's whole history),
+downloads in the background and installs on quit, so a release without `appcast.xml` stalls every
+user on the old version. The zip is signed with an EdDSA key: locally from the login Keychain, in CI
+from the `SPARKLE_ED_KEY` repository secret (`generate_keys -x` export); the public key is
+`SUPublicEDKey` in `scripts/bundle.sh`. Never run `generate_keys` again or change that key: installed
+copies would reject every later update. Lose the private key and updates stop: keep an export off
+this Mac. The owner's global gitignore ignores `*.yml`, so add workflow files with `git add -f`.
+Test an update end to end with a copy that has another bundle id and a local http appcast
 (`NSAllowsLocalNetworking`), never with the owner's own defaults.
+
 `scripts/demo-video.sh` records the full tour (`build/demo.mp4`, a release asset, plus
 `build/demo-raw.mov`): the `-tour` walk, screen-recorded with `screencapture -v` (`cacheDisplay`
 misses SwiftUI transitions); the window must stay uncovered ~45 s. `promo/` is the 17 s HyperFrames

@@ -7,11 +7,14 @@
 **The free, open-source Mac cleaner.** A native SwiftUI app for [Mole](https://github.com/tw93/Mole):
 clean caches, uninstall apps with their leftovers, map your disk and watch your Mac's health.
 
-[![Release](https://img.shields.io/github/v/release/khan-umirzakoff/Mole-GUI?color=7a4dff)](../../releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/khan-umirzakoff/Mole-GUI/total?color=e0359b)](../../releases)
+<sub>Burrow is an independent, community-made GUI for the Mole CLI (this repository, Mole-GUI). It is not
+affiliated with the official Mole for Mac app (<a href="https://mole.fit">mole.fit</a>) or with any other app named Burrow.</sub>
+
+[![Release](https://img.shields.io/github/v/release/zhtshan/Mole-GUI?color=7a4dff)](../../releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/zhtshan/Mole-GUI/total?color=e0359b)](../../releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-2fa37a)](LICENSE)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-111?logo=apple)](#install)
-[![Stars](https://img.shields.io/github/stars/khan-umirzakoff/Mole-GUI?style=flat&color=ff6a2b)](../../stargazers)
+[![Stars](https://img.shields.io/github/stars/zhtshan/Mole-GUI?style=flat&color=ff6a2b)](../../stargazers)
 
 **[⬇ Download Burrow.dmg](../../releases/latest/download/Burrow.dmg)** · [Full 49 s tour](../../releases/download/v0.4.1/demo.mp4) · [What's new](../../releases/latest)
 
