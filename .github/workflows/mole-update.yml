@@ -1,5 +1,6 @@
-# Three times a day: when Mole has a newer release, vendor it, bump Burrow's patch version,
-# test, build and publish a release (dmg, zip, signed appcast). No new Mole, no build.
+# Three times a day: when Mole has a newer release, vendor it, give Burrow the same version,
+# test, build and publish a release (dmg, zip, signed appcast) with Mole's Chinese notes.
+# No new Mole, no build.
 name: Mole update
 
 on:
@@ -39,12 +40,13 @@ jobs:
         id: mole
         run: echo "version=$(scripts/update-mole.sh)" >> "$GITHUB_OUTPUT"
 
-      - name: Bump Burrow version
+      - name: Set Burrow version to Mole's
         id: app
+        env:
+          MOLE: ${{ steps.mole.outputs.version }}
         run: |
-          IFS=. read -r major minor patch < VERSION
-          echo "$major.$minor.$((patch + 1))" > VERSION
-          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+          echo "$MOLE" > VERSION
+          echo "version=$MOLE" >> "$GITHUB_OUTPUT"
 
       - name: Test
         run: swift test --skip SessionTests   # SessionTests run Mole on Steam, which a runner does not have
@@ -64,10 +66,11 @@ jobs:
           APP: ${{ steps.app.outputs.version }}
           MOLE: ${{ steps.mole.outputs.version }}
         run: |
+          scripts/mole-notes.sh "$MOLE" > build/notes.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A Vendor/mole VERSION
           git commit -m "Burrow $APP: Mole $MOLE"
           git push
           gh release create "v$APP" build/Burrow.dmg build/Burrow.zip build/appcast.xml \
-            --title "Burrow $APP" --notes "Bundled Mole updated to $MOLE."
+            --title "Burrow $APP" --notes-file build/notes.md
