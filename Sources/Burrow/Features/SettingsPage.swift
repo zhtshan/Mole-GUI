@@ -45,6 +45,8 @@ struct SettingsPage: View {
     @ViewState private var touchID: Bool? = SettingsPage.knownTouchID
     @AppStorage(RemovalWatcher.enabledKey) private var offerLeftovers = true
     @AppStorage("showInMenuBar") private var showInMenuBar = true
+    @AppStorage(NumeralStyle.plainKey) private var plainNumerals = false
+    @AppStorage(NumeralStyle.colorKey) private var numeralColor = NumeralStyle.white
     @ViewState private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -131,6 +133,38 @@ struct SettingsPage: View {
                     }
                     .toggleStyle(.switch).controlSize(.small)
                     .fixedSize()
+                }
+            }
+
+            GlowCard(glow: .graphite, style: .plain, padding: 22) {
+                HStack(spacing: 24) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Numbers").cardTitle()
+                        Text("How the big numbers look across Burrow.").caption()
+                    }
+                    Spacer()
+                    DotMatrixText(text: "42.0", dot: 3)
+                    Picker("Style", selection: $plainNumerals) {
+                        Text("Dots").tag(false)
+                        Text("Plain").tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    HStack(spacing: 8) {
+                        ForEach(NumeralStyle.colors, id: \.name) { option in
+                            Button { numeralColor = option.name } label: {
+                                Circle().fill(option.color).frame(width: 18, height: 18)
+                                    .overlay {
+                                        Circle().strokeBorder(.white, lineWidth: 2).padding(-4)
+                                            .opacity(numeralColor == option.name ? 1 : 0)
+                                    }
+                                    .frame(width: 26, height: 26).contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(option.name.capitalized)
+                            .accessibilityLabel("\(option.name.capitalized) numbers")
+                            .accessibilityAddTraits(numeralColor == option.name ? .isSelected : [])
+                        }
+                    }
                 }
             }
         }

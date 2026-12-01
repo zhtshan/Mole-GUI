@@ -4,7 +4,10 @@ import SwiftUI
 struct DotMatrixText: View {
     let text: String
     var dot: CGFloat = 4
-    var color: Color = .white
+    /// nil: the numeral colour chosen in Settings.
+    var color: Color? = nil
+    @AppStorage(NumeralStyle.plainKey) private var plain = false
+    @AppStorage(NumeralStyle.colorKey) private var colorName = NumeralStyle.white
 
     private static let glyphs: [Character: [String]] = [
         "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
@@ -28,9 +31,23 @@ struct DotMatrixText: View {
     ]
 
     var body: some View {
+        let color = color ?? NumeralStyle.color(colorName)
+        if plain {
+            Text(text)
+                .font(.system(size: 7 * dot * 1.6 * 1.1, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1).fixedSize()
+                .frame(height: 7 * dot * 1.6)
+        } else {
+            dots(color)
+        }
+    }
+
+    private func dots(_ color: Color) -> some View {
         let rows = layout()
         let width = CGFloat(rows.first?.count ?? 0) * dot * 1.6
-        Canvas { ctx, _ in
+        return Canvas { ctx, _ in
             let step = dot * 1.6
             for (y, row) in rows.enumerated() {
                 for (x, on) in row.enumerated() where on {
@@ -56,6 +73,19 @@ struct DotMatrixText: View {
         }
         return rows
     }
+}
+
+/// The user's choice in Settings: dotted or plain numerals, and their colour.
+enum NumeralStyle {
+    static let plainKey = "numerals.plain"
+    static let colorKey = "numerals.color"
+    static let white = "white"
+    /// Name and colour, in the order Settings shows them.
+    static let colors: [(name: String, color: Color)] = [
+        (white, .white), ("lime", Theme.accent), ("violet", Glow.violet.color),
+        ("blue", Glow.blue.color), ("ember", Glow.ember.color), ("magenta", Glow.magenta.color),
+    ]
+    static func color(_ name: String) -> Color { colors.first { $0.name == name }?.color ?? .white }
 }
 
 /// A big dotted number with a plain unit next to it ("120.8" GB).
