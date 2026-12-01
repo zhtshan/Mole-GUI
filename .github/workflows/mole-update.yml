@@ -31,7 +31,7 @@ jobs:
   update:
     needs: check
     if: needs.check.outputs.version != ''
-    runs-on: macos-latest
+    runs-on: macos-26-intel   # arm64 runners keep timing out in the queue; bundle.sh still builds --arch arm64
     steps:
       - uses: actions/checkout@v7
 
