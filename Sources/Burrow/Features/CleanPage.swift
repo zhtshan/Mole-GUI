@@ -73,9 +73,9 @@ struct CleanPage: View {
 
     private func askToClean() {
         let size = (scan.report?.total.bytesText ?? "") + (scan.report?.potentialIsLowerBound == true ? "+" : "")
-        confirm = .init(title: "Clean \(size)?",
-                        message: "Mole removes the caches and logs listed here. Protected paths are skipped."
-                            + (includeSystem ? " System caches need your administrator password." : ""),
+        confirm = .init(title: String(localized: "Clean \(size)?"),
+                        message: String(localized: "Mole removes the caches and logs listed here. Protected paths are skipped.")
+                            + (includeSystem ? " " + String(localized: "System caches need your administrator password.") : ""),
                         button: "Clean") {
             model.run("Cleaning your Mac", ["clean"], plan: scan.report?.total,
                       responders: [.when("System caches need sudo", send: includeSystem ? "\r" : " ")]) {
@@ -93,10 +93,10 @@ struct ScanButton: View {
     let stop: () -> Void
 
     var body: some View {
-        Button(scanning ? "Stop" : title) { scanning ? stop() : start() }
+        Button(L(scanning ? "Stop" : title)) { scanning ? stop() : start() }
             .buttonStyle(.pillSecondary)
             .keyboardShortcut("r", modifiers: .command)
-            .help(scanning ? "Stop the scan (⌘R)" : "Scan again (⌘R)")
+            .help(L(scanning ? "Stop the scan (⌘R)" : "Scan again (⌘R)"))
     }
 }
 
@@ -126,14 +126,14 @@ struct OptimizePage: View {
                                     Label("Mole could not finish", systemImage: "exclamationmark.triangle.fill")
                                         .font(.system(size: 24, weight: .semibold)).symbolRenderingMode(.multicolor)
                                 } else if scan.report == nil {
-                                    Text(scan.scanning ? "Checking…" : "Not checked yet")
+                                    Text(L(scan.scanning ? "Checking…" : "Not checked yet"))
                                         .font(.system(size: 26, weight: .medium)).shimmer(scan.scanning)
                                 } else {
                                     MetricValue(value: "\(pendingSteps)", unit: pendingSteps == 1 ? "step to run" : "steps to run", dot: 7)
                                 }
                             }
                             .frame(minHeight: 84, alignment: .bottomLeading)
-                            Text(footnote).font(.system(size: 12))
+                            Text(L(footnote)).font(.system(size: 12))
                                 .foregroundStyle(scan.error != nil && !scan.scanning ? Theme.danger : Theme.secondaryText)
                                 .lineLimit(2)
                         }
@@ -180,7 +180,7 @@ struct OptimizePage: View {
     }
 
     private var footnote: String {
-        if scan.scanning { return scan.section.isEmpty ? "Mole is looking at your system…" : "Checking \(scan.section)" }
+        if scan.scanning { return scan.section.isEmpty ? "Mole is looking at your system…" : String(localized: "Checking \(scan.section)") }
         if let error = scan.error { return error }
         if let tally = scan.report?.summary.first(where: { $0.contains("unchanged") }) { return tally.replacingOccurrences(of: " | ", with: " · ") }
         return "Finder, DNS, Spotlight, preferences and more. Mole asks before anything needs your password."

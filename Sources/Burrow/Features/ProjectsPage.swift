@@ -53,7 +53,7 @@ struct ProjectsPage: View {
                     Text("\(groups.count) projects · \(report.artifacts.count) folders").caption()
                     Spacer()
                     if !scan.scanning {
-                        Button(selected.count == report.artifacts.count ? "Select none" : "Select all") {
+                        Button(L(selected.count == report.artifacts.count ? "Select none" : "Select all")) {
                             selected = selected.count == report.artifacts.count ? [] : Set(report.artifacts.map(\.path))
                         }
                         .buttonStyle(.pillSecondary)
@@ -155,8 +155,8 @@ struct ProjectsPage: View {
 
     private func askToRemove() {
         if everythingSelected {
-            confirm = .init(title: "Remove all \(selected.count) build folders?",
-                            message: "\(selectedBytes.bytesText). Mole deletes them with its own safety checks and shows its final count before it starts.",
+            confirm = .init(title: String(localized: "Remove all \(selected.count) build folders?"),
+                            message: String(localized: "\(selectedBytes.bytesText). Mole deletes them with its own safety checks and shows its final count before it starts."),
                             button: "Continue") {
                 // Mole's selector opens with exactly these folders ticked (recent ones stay off);
                 // Enter accepts it, then Mole asks for the final confirmation in the sheet.
@@ -164,8 +164,9 @@ struct ProjectsPage: View {
                           responders: [.when("Select Artifacts to Purge", send: "\r")]) { rescan() }
             }
         } else {
-            confirm = .init(title: "Move \(selected.count) build folder\(selected.count == 1 ? "" : "s") to the Trash?",
-                            message: "\(selectedBytes.bytesText). You can restore them from the Trash; a reinstall or build also recreates them.",
+            confirm = .init(title: selected.count == 1 ? String(localized: "Move 1 build folder to the Trash?")
+                                                   : String(localized: "Move \(selected.count) build folders to the Trash?"),
+                            message: String(localized: "\(selectedBytes.bytesText). You can restore them from the Trash; a reinstall or build also recreates them."),
                             button: "Move to Trash") { trashSelected() }
         }
     }

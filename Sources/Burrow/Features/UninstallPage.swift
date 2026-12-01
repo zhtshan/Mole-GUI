@@ -155,7 +155,7 @@ struct UninstallPage: View {
     }
 
     private var actionBar: some View {
-        SelectionBar(glow: .ember, title: "\(chosen.count) selected · \(chosenBytes.bytesText)",
+        SelectionBar(glow: .ember, title: String(localized: "\(chosen.count) selected · \(chosenBytes.bytesText)"),
                      subtitle: chosen.prefix(3).map(\.name).joined(separator: ", ") + (chosen.count > 3 ? "…" : ""),
                      clear: { selected.removeAll() }) {
             Toggle("Personal data too", isOn: $withData).toggleStyle(.switch).controlSize(.small)
@@ -200,7 +200,7 @@ private struct AppTile: View {
             AppIcon(path: app.path, size: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name).font(.system(size: 13.5, weight: .medium)).lineLimit(1)
-                Text(app.bytes.map(\.bytesText) ?? "Size unknown").caption().monospacedDigit()
+                Text(L(app.bytes.map(\.bytesText) ?? "Size unknown")).caption().monospacedDigit()
             }
         }
         .contextMenu {
