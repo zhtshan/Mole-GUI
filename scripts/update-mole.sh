@@ -7,7 +7,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 CURRENT="$(cat Vendor/mole/VERSION)"
-TAG="$(curl -fsSL https://api.github.com/repos/tw93/Mole/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
+# The same repository also releases "-windows" and "-linux" builds: only plain "V1.2.3" is macOS.
+TAG="$(curl -fsSL "https://api.github.com/repos/tw93/Mole/releases?per_page=30" | python3 -c '
+import json, re, sys
+tags = [r["tag_name"] for r in json.load(sys.stdin)
+        if not r["draft"] and not r["prerelease"] and re.fullmatch(r"[Vv]\d+\.\d+\.\d+", r["tag_name"])]
+print(max(tags, key=lambda t: tuple(map(int, t[1:].split(".")))))')"
 LATEST="${TAG#[Vv]}"
 
 # Already current, or the release is older than what is vendored.
