@@ -36,6 +36,9 @@ struct SectionReport {
     var itemCount: Int?
     var categoryCount: Int?
 
+    /// Mole reached its closing summary, so every step was checked even if it exited 1.
+    var complete: Bool { summary.contains { $0.hasPrefix("Dry Run Complete") } }
+
     /// What a clean frees: Mole's de-duplicated figure, else the row sum.
     var total: Int64 { potential ?? bytes }
 

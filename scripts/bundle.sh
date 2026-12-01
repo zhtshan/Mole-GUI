@@ -21,7 +21,7 @@ cp -R Vendor/mole "$APP/Contents/Resources/mole"
 cp LICENSE "$APP/Contents/Resources/LICENSE"
 # SwiftUI looks strings up in Bundle.main, so the translation table goes next to the app's resources.
 mkdir -p "$APP/Contents/Resources/zh-Hans.lproj"
-cp Localization/zh-Hans.lproj/Localizable.strings "$APP/Contents/Resources/zh-Hans.lproj/"
+cp Localization/zh-Hans.lproj/*.strings "$APP/Contents/Resources/zh-Hans.lproj/"
 
 # Icon: render once, then build the .icns with every size macOS asks for.
 ICONSET="$(mktemp -d)/Burrow.iconset"
@@ -53,6 +53,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>MoleVersion</key><string>$MOLE_VERSION</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
+    <key>NSAppleEventsUsageDescription</key><string>Mole asks System Events for your login items to check them during Optimize.</string>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>

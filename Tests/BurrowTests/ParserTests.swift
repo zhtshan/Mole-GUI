@@ -35,6 +35,26 @@ struct ParserTests {
         #expect(r.itemCount == 524 && r.categoryCount == 6)
     }
 
+    /// `mo optimize --dry-run` exits 1 when one step failed, yet it still checked every step.
+    @Test func optimizePreviewWithAFailedStepIsComplete() {
+        let whole = SectionReport.parse("""
+            ➤ App State Cleanup
+              ◎ Failed to scan old saved states
+            ➤ Login Items
+              → No login items found
+            ======================================================================
+            Dry Run Complete, No Changes Made
+            11 unchanged | 2 skipped | 2 unavailable | 1 failed
+            ======================================================================
+            """)
+        #expect(whole.complete)
+        #expect(whole.sections.count == 2)
+        #expect(whole.sections[0].items.first?.kind == .skipped)
+        #expect(!SectionReport.parse("➤ App State Cleanup\n  → QuickLook thumbnails refreshed").complete)
+        // On a terminal Mole colours the summary title.
+        #expect(SectionReport.parse("====\n\u{1B}[0;34mDry Run Complete, No Changes Made\u{1B}[0m\n====").complete)
+    }
+
     @Test func purgeAndSlim() {
         let purge = PurgeReport.parse("✓ [DRY RUN] ~/PROJECTS/A/node_modules, 1.5GB\n\r✓ [DRY RUN] ~/PROJECTS/A/apps/web/.next, 20MB\nWould free approximately: 1.52GB | Items: 2")
         #expect(purge.artifacts.count == 2)

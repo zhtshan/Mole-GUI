@@ -80,7 +80,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var busy = Set<Page>()
 
     let clean = Scan(["clean", "--dry-run"], parse: SectionReport.parse)
-    let optimize = Scan(["optimize", "--dry-run"], parse: SectionReport.parse)
+    /// Mole exits 1 when a step failed (a folder it cannot read); the failed step shows as a row.
+    let optimize = Scan(["optimize", "--dry-run"], usableAfterFailure: { $0.complete }, parse: SectionReport.parse)
     /// Mole rewrites this file with the folder it is scanning; Burrow only reads it.
     let purge = Scan(["purge", "--dry-run"],
                      progressFile: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/mole/purge_scanning"),
