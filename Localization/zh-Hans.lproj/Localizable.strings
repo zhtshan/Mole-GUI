@@ -478,3 +478,7 @@
 "Battery Service Soon" = "电池需要维修";
 "Restart Recommended" = "建议重启";
 "Health score %lld of 100, %@" = "健康评分 %lld/100，%@";
+
+// 磁盘地图总览卡片（Mole cmd/analyze/main.go；Home、Applications 已在上方）
+"User Library" = "用户资源库";
+"System Library" = "系统资源库";

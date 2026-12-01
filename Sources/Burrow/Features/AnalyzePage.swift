@@ -339,7 +339,7 @@ struct AnalyzePage: View {
                         GlowCard(glow: [Glow.blue, .violet, .magenta, .sage][i % 4], style: .core, padding: 18) {
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack {
-                                    Text(entry.name).cardTitle()
+                                    Text(L(entry.name)).cardTitle()
                                     Spacer()
                                     Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
                                         .frame(width: 26, height: 26).background(Circle().fill(.white))

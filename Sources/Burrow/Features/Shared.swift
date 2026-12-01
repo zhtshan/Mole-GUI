@@ -393,8 +393,16 @@ struct ReportRow: View {
             detail = String(detail.dropFirst("skipped, ".count))
             detail = detail.prefix(1).uppercased() + detail.dropFirst()
         }
-        guard item.kind == .action, let b = item.bytes, b > 0 else { return detail }
-        return detail.components(separatedBy: ", ").filter { ByteSize.first(in: $0) == nil }.joined(separator: ", ")
+        var parts = detail.components(separatedBy: ", ")
+        if item.kind == .action, let b = item.bytes, b > 0 { parts = parts.filter { ByteSize.first(in: $0) == nil } }
+        return parts.map(Self.itemCount).joined(separator: ", ")
+    }
+
+    /// Mole's "5 items" in the user's language; any other part stays as Mole wrote it.
+    private static func itemCount(_ part: String) -> String {
+        let words = part.split(separator: " ")
+        guard words.count == 2, let n = Int(words[0]), words[1] == "items" || words[1] == "item" else { return part }
+        return n == 1 ? String(localized: "1 item") : String(localized: "\(n) items")
     }
 }
 
