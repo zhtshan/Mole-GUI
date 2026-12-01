@@ -15,17 +15,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  update:
-    runs-on: macos-26
+  # A cheap Linux runner checks for a new Mole, so the scarce macOS runners are only
+  # requested when there is something to build.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.mole.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Check Mole release
         id: mole
         run: echo "version=$(scripts/update-mole.sh)" >> "$GITHUB_OUTPUT"
 
+  update:
+    needs: check
+    if: needs.check.outputs.version != ''
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Vendor Mole
+        id: mole
+        run: echo "version=$(scripts/update-mole.sh)" >> "$GITHUB_OUTPUT"
+
       - name: Bump Burrow version
-        if: steps.mole.outputs.version != ''
         id: app
         run: |
           IFS=. read -r major minor patch < VERSION
@@ -33,11 +47,9 @@ jobs:
           echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
 
       - name: Test
-        if: steps.mole.outputs.version != ''
         run: swift test --skip SessionTests   # SessionTests run Mole on Steam, which a runner does not have
 
       - name: Build
-        if: steps.mole.outputs.version != ''
         env:
           SPARKLE_ED_KEY: ${{ secrets.SPARKLE_ED_KEY }}
         run: |
@@ -47,7 +59,6 @@ jobs:
           scripts/dmg.sh
 
       - name: Commit and release
-        if: steps.mole.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
           APP: ${{ steps.app.outputs.version }}
