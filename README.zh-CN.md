@@ -18,7 +18,7 @@
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-111?logo=apple)](#安装)
 [![Stars](https://img.shields.io/github/stars/zhtshan/Mole-GUI?style=flat&color=ff6a2b)](../../stargazers)
 
-**[⬇ 下载 Burrow.dmg](../../releases/latest/download/Burrow.dmg)** · [49 秒完整演示](../../releases/download/v0.4.1/demo.mp4) · [更新内容](../../releases/latest)
+**⬇ 下载：[Apple 芯片](../../releases/latest/download/Burrow-arm64.dmg) · [Intel](../../releases/latest/download/Burrow-x86_64.dmg) · [通用版](../../releases/latest/download/Burrow-universal.dmg)** · [49 秒完整演示](../../releases/download/v0.4.1/demo.mp4) · [更新内容](../../releases/latest)
 
 <img src="docs/demo.gif" width="880" alt="17 秒看懂 Burrow：实时健康状态、清理、已删除应用的残留、系统维护、磁盘地图、瘦身应用" />
 
@@ -79,13 +79,16 @@ SwiftUI 窗口。清理、卸载、优化、瘦身以及删除全部构建文件
 
 ## 安装
 
+按你的 Mac 选择 DMG：`Burrow-arm64.dmg`（Apple 芯片）、`Burrow-x86_64.dmg`（Intel）或
+`Burrow-universal.dmg`（两者通用，体积更大）。每个版本都会自动更新为同一种版本。
+
 Burrow 采用 ad-hoc 签名（未经公证），因此 macOS 会拦截两次：一次在打开 DMG 时
-（"Burrow.dmg 未打开"），一次在首次启动应用时。每次都先点 **完成**，然后打开
+（"Burrow-arm64.dmg 未打开"），一次在首次启动应用时。每次都先点 **完成**，然后打开
 **系统设置 → 隐私与安全性**，点 **仍要打开**。也可以在终端里跳过这两个对话框：
 
-1. 从 [Releases](../../releases) 下载 `Burrow.dmg` 并解除隔离：
+1. 从 [Releases](../../releases) 下载对应的 DMG 并解除隔离（以 Apple 芯片版为例）：
    ```bash
-   xattr -d com.apple.quarantine ~/Downloads/Burrow.dmg
+   xattr -d com.apple.quarantine ~/Downloads/Burrow-arm64.dmg
    ```
 2. 打开它，把 Burrow 拖到"应用程序"，然后解除应用的隔离：
    ```bash
@@ -94,7 +97,7 @@ Burrow 采用 ad-hoc 签名（未经公证），因此 macOS 会拦截两次：�
 
 之后的更新无需重复这些步骤。
 
-需要 macOS 26 或更高版本，Apple 芯片。
+需要 macOS 26 或更高版本，支持 Apple 芯片和 Intel。
 
 Burrow 会自动更新：每天检查一次 GitHub releases（[Sparkle](https://sparkle-project.org)，
 EdDSA 签名），并在你退出时安装新版本。**Burrow → 检查更新…** 可立即检查。0.4.0 之前的版本需要手动下载一次。
@@ -112,8 +115,9 @@ Mole 把设置和日志保存在 `~/.config/mole`、`~/.cache/mole` 和 `~/Libra
 
 ```bash
 swift test
-scripts/bundle.sh     # → build/Burrow.app
-scripts/dmg.sh        # → build/Burrow.dmg
+scripts/bundle.sh     # → build/Burrow.app（arm64；传 x86_64 或 universal 构建其他版本）
+scripts/dmg.sh        # → build/Burrow-arm64.dmg
+scripts/release-build.sh   # → build/release：三个版本的 dmg、zip 和 appcast
 BURROW_SLOW_TESTS=1 swift test --filter uninstallPreview   # 在终端中驱动一次真实的 Mole dry run
 ```
 
@@ -124,5 +128,5 @@ Mole 引擎内置在 `Vendor/mole`（版本见 `Vendor/mole/VERSION`）。`scrip
 
 GPL-3.0，与 Mole 相同。Mole © tw93 及贡献者；源代码见
 [github.com/tw93/Mole](https://github.com/tw93/Mole)（内置的 `analyze-go` 和 `status-go`
-二进制文件是 Mole 官方发布的 arm64 构建，已对照其 `SHA256SUMS` 校验，版本与
+二进制文件是 Mole 官方发布的 arm64 和 Intel 构建，已对照其 `SHA256SUMS` 校验，版本与
 `Vendor/mole/VERSION` 一致）。

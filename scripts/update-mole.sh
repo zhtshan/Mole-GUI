@@ -1,6 +1,7 @@
 #!/bin/bash
 # Replaces Vendor/mole with Mole's latest GitHub release when it is newer: bin/, lib/, mole and
-# LICENSE from the tag, plus the arm64 Go binaries (checked against SHA256SUMS) as bin/*-go.
+# LICENSE from the tag, plus the Go binaries (checked against SHA256SUMS): arm64 as bin/*-go, Intel as
+# bin/*-go-x86_64 (bundle.sh keeps the one, or both through lipo, that the build's architecture needs).
 # Prints the new Mole version, or nothing when Vendor/mole is already current.
 # Usage: scripts/update-mole.sh
 set -euo pipefail
@@ -23,14 +24,16 @@ trap 'rm -rf "$WORK"' EXIT
 curl -fsSL "https://github.com/tw93/Mole/archive/refs/tags/$TAG.tar.gz" | tar xz -C "$WORK"
 SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
 BASE="https://github.com/tw93/Mole/releases/download/$TAG"
-for f in SHA256SUMS analyze-darwin-arm64 status-darwin-arm64; do curl -fsSL -o "$WORK/$f" "$BASE/$f"; done
-(cd "$WORK" && grep -E ' (analyze|status)-darwin-arm64$' SHA256SUMS | shasum -a 256 -c - >&2)
+for f in SHA256SUMS {analyze,status}-darwin-{arm64,amd64}; do curl -fsSL -o "$WORK/$f" "$BASE/$f"; done
+(cd "$WORK" && grep -E ' (analyze|status)-darwin-(arm64|amd64)$' SHA256SUMS | shasum -a 256 -c - >&2)
 
 NEW="$WORK/vendor"
 mkdir -p "$NEW"
 cp -R "$SRC/bin" "$SRC/lib" "$SRC/mole" "$SRC/LICENSE" "$NEW/"
 install -m 755 "$WORK/analyze-darwin-arm64" "$NEW/bin/analyze-go"
 install -m 755 "$WORK/status-darwin-arm64" "$NEW/bin/status-go"
+install -m 755 "$WORK/analyze-darwin-amd64" "$NEW/bin/analyze-go-x86_64"
+install -m 755 "$WORK/status-darwin-amd64" "$NEW/bin/status-go-x86_64"
 echo "$LATEST" > "$NEW/VERSION"
 
 rm -rf Vendor/mole

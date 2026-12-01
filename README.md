@@ -18,7 +18,7 @@ affiliated with the official Mole for Mac app (<a href="https://mole.fit">mole.f
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-111?logo=apple)](#install)
 [![Stars](https://img.shields.io/github/stars/zhtshan/Mole-GUI?style=flat&color=ff6a2b)](../../stargazers)
 
-**[⬇ Download Burrow.dmg](../../releases/latest/download/Burrow.dmg)** · [Full 49 s tour](../../releases/download/v0.4.1/demo.mp4) · [What's new](../../releases/latest)
+**⬇ Download: [Apple silicon](../../releases/latest/download/Burrow-arm64.dmg) · [Intel](../../releases/latest/download/Burrow-x86_64.dmg) · [Universal](../../releases/latest/download/Burrow-universal.dmg)** · [Full 49 s tour](../../releases/download/v0.4.1/demo.mp4) · [What's new](../../releases/latest)
 
 <img src="docs/demo.gif" width="880" alt="Burrow in 17 seconds: live health, clean, leftovers of deleted apps, maintenance, disk map, slim apps" />
 
@@ -83,13 +83,16 @@ away. Mole's questions (your password, its final confirmation) become native but
 
 ## Install
 
+Pick the DMG for your Mac: `Burrow-arm64.dmg` (Apple silicon), `Burrow-x86_64.dmg` (Intel) or
+`Burrow-universal.dmg` (both, larger). Each one updates itself to the same kind.
+
 Burrow is ad-hoc signed (not notarized), so macOS stops it twice: once when you open the DMG
-("Burrow.dmg Not Opened") and once on the app's first launch. Each time press **Done**, then open
+("Burrow-arm64.dmg Not Opened") and once on the app's first launch. Each time press **Done**, then open
 **System Settings → Privacy & Security** and press **Open Anyway**. Or skip both dialogs from Terminal:
 
-1. Download `Burrow.dmg` from [Releases](../../releases) and unblock it:
+1. Download your DMG from [Releases](../../releases) and unblock it (here the Apple silicon one):
    ```bash
-   xattr -d com.apple.quarantine ~/Downloads/Burrow.dmg
+   xattr -d com.apple.quarantine ~/Downloads/Burrow-arm64.dmg
    ```
 2. Open it and drag Burrow to Applications, then unblock the app:
    ```bash
@@ -98,7 +101,7 @@ Burrow is ad-hoc signed (not notarized), so macOS stops it twice: once when you 
 
 Updates after that install without these steps.
 
-Requires macOS 26 or later on Apple silicon.
+Requires macOS 26 or later, on Apple silicon or Intel.
 
 Burrow updates itself: it checks the GitHub releases once a day ([Sparkle](https://sparkle-project.org),
 EdDSA-signed) and installs a new version when you quit. **Burrow → Check for Updates…** looks
@@ -117,8 +120,9 @@ Only the Xcode Command Line Tools are needed (no Xcode):
 
 ```bash
 swift test
-scripts/bundle.sh     # → build/Burrow.app
-scripts/dmg.sh        # → build/Burrow.dmg
+scripts/bundle.sh     # → build/Burrow.app (arm64; pass x86_64 or universal for the others)
+scripts/dmg.sh        # → build/Burrow-arm64.dmg
+scripts/release-build.sh   # → build/release: dmg, zip and appcast for all three
 BURROW_SLOW_TESTS=1 swift test --filter uninstallPreview   # drives a real Mole dry run in a terminal
 ```
 
@@ -129,5 +133,5 @@ replaces it with Mole's newest release; a workflow runs it three times a day and
 
 GPL-3.0, the same as Mole. Mole © tw93 and contributors; source at
 [github.com/tw93/Mole](https://github.com/tw93/Mole) (the bundled `analyze-go` and `status-go`
-binaries are Mole's own arm64 release builds, checked against its `SHA256SUMS`, for the version in
+binaries are Mole's own arm64 and Intel release builds, checked against its `SHA256SUMS`, for the version in
 `Vendor/mole/VERSION`).

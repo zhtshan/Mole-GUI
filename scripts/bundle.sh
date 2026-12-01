@@ -1,23 +1,47 @@
 #!/bin/bash
 # Builds Burrow.app: the release binary, the bundled Mole engine and the icon, ad-hoc signed.
-# Usage: scripts/bundle.sh [output dir]   (default: build/)
+# Usage: scripts/bundle.sh [arm64|x86_64|universal] [output dir]   (defaults: arm64, build/)
+# Each architecture reads its own appcast, so an update keeps the architecture the user picked.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-OUT="${1:-build}"
+ARCH="${1:-arm64}"
+OUT="${2:-build}"
 APP="$OUT/Burrow.app"
 VERSION="$(cat VERSION 2>/dev/null || echo 0.1.0)"
 MOLE_VERSION="$(cat Vendor/mole/VERSION)"
 
-swift build -c release --arch arm64
-BIN="$(swift build -c release --arch arm64 --show-bin-path)/Burrow"
+case "$ARCH" in
+    arm64) ARCHS=(arm64); FEED=appcast.xml ;;   # what every copy before the split reads
+    x86_64) ARCHS=(x86_64); FEED=appcast-x86_64.xml ;;
+    universal) ARCHS=(arm64 x86_64); FEED=appcast-universal.xml ;;
+    *) echo "Unknown architecture: $ARCH (arm64, x86_64 or universal)" >&2; exit 1 ;;
+esac
+# Copy each binary out right away: some SwiftPM versions build every architecture into the same folder.
+BINS=()
+TMPBIN="$(mktemp -d)"
+for a in "${ARCHS[@]}"; do
+    swift build -c release --arch "$a"
+    BIN="$(swift build -c release --arch "$a" --show-bin-path)/Burrow"   # Sparkle.framework beside it is universal
+    cp "$BIN" "$TMPBIN/Burrow-$a"
+    BINS+=("$TMPBIN/Burrow-$a")
+done
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Burrow"
+lipo -create "${BINS[@]}" -output "$APP/Contents/MacOS/Burrow"
+rm -rf "$TMPBIN"
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$(dirname "$BIN")/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp -R Vendor/mole "$APP/Contents/Resources/mole"
+# Mole runs bin/analyze-go and bin/status-go: arm64 in Vendor/mole, Intel beside them as *-x86_64.
+for go in "$APP/Contents/Resources/mole/bin/"{analyze,status}-go; do
+    case "$ARCH" in
+        x86_64) mv "$go-x86_64" "$go" ;;
+        universal) lipo -create "$go" "$go-x86_64" -output "$go.fat"; mv "$go.fat" "$go"; rm "$go-x86_64" ;;
+        arm64) rm "$go-x86_64" ;;
+    esac
+done
 cp LICENSE "$APP/Contents/Resources/LICENSE"
 # SwiftUI looks strings up in Bundle.main, so the translation table goes next to the app's resources.
 mkdir -p "$APP/Contents/Resources/zh-Hans.lproj"
@@ -58,7 +82,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSHumanReadableCopyright</key><string>GPL-3.0. Engine: Mole by tw93.</string>
-    <key>SUFeedURL</key><string>https://github.com/zhtshan/Mole-GUI/releases/latest/download/appcast.xml</string>
+    <key>SUFeedURL</key><string>https://github.com/zhtshan/Mole-GUI/releases/latest/download/$FEED</string>
     <key>SUPublicEDKey</key><string>jd4Ug8REuy4i41WXfTmilps/llO+CTFmJk/lK5yFBuA=</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
@@ -67,4 +91,4 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --deep --sign - "$APP"
-echo "Built $APP ($(du -sh "$APP" | cut -f1))"
+echo "Built $APP for $ARCH ($(du -sh "$APP" | cut -f1))"

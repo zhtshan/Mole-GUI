@@ -23,9 +23,11 @@ folders or memories.
   navigates and replays a recorded run, never starts a Mole action or scan.
 - `Vendor/mole`: the bundled Mole engine (`VERSION` file). Do not edit it; update it as a whole with
   `scripts/update-mole.sh` (newest plain `V1.2.3` release of tw93/Mole: `bin/`, `lib/`, `mole`,
-  `LICENSE` from the tag, arm64 `analyze`/`status` binaries checked against `SHA256SUMS` as
-  `bin/*-go`; prints the new version, or nothing when current).
-- `scripts/bundle.sh` builds `build/Burrow.app` (release binary + Mole + icon, ad-hoc signed).
+  `LICENSE` from the tag, `analyze`/`status` binaries checked against `SHA256SUMS`: arm64 as
+  `bin/*-go`, Intel as `bin/*-go-x86_64`; prints the new version, or nothing when current).
+- `scripts/bundle.sh [arm64|x86_64|universal] [dir]` builds `build/Burrow.app` (default arm64: release
+  binary + Mole + icon, ad-hoc signed); it keeps the matching Go binaries (lipo for universal) and sets
+  the architecture's `SUFeedURL`. `scripts/release-build.sh` builds all three into `build/release`.
 
 ## Build rules
 - Xcode Command Line Tools only, no Xcode: `swift build`, `swift test`, `scripts/bundle.sh`.
@@ -62,25 +64,24 @@ engine/backend code.
 
 ## Releases
 Burrow's version is Mole's version: `VERSION` equals `Vendor/mole/VERSION`, and a release is made
-when Mole has a new one. GitHub releases carry `Burrow.dmg` (`scripts/dmg.sh`), `Burrow.zip`
-(`ditto -c -k --keepParent build/Burrow.app build/Burrow.zip`) and `appcast.xml`
-(`scripts/appcast.sh`); the notes are Mole's Chinese changelog (`scripts/mole-notes.sh <version>`).
+when Mole has a new one. GitHub releases carry, for each of arm64, x86_64 and universal,
+`Burrow-<arch>.dmg`, `Burrow-<arch>.zip` and its appcast (`appcast.xml` for arm64,
+`appcast-x86_64.xml`, `appcast-universal.xml`), all from `scripts/release-build.sh`; the notes are Mole's Chinese changelog (`scripts/mole-notes.sh <version>`).
 - Automatic: `.github/workflows/mole-update.yml` runs at 00, 08 and 16 UTC (and by hand). A Linux job
   runs `scripts/update-mole.sh`; only on a new Mole does a `macos-26-intel` job vendor it, set
-  `VERSION`, `swift test --skip SessionTests` (they need Steam), build (`bundle.sh` cross-compiles
-  `--arch arm64`), commit `Burrow <v>: Mole <v>` to `main` and `gh release create`. arm64 runners
+  `VERSION`, `swift test --skip SessionTests` (they need Steam), build (`release-build.sh`; arm64 is
+  cross-compiled), commit `Burrow <v>: Mole <v>` to `main` and `gh release create`. arm64 runners
   kept timing out in the queue, hence Intel. CI's Xcode 26 Swift is older than the local 6.4
   toolchain and rejects code it accepts (an ambiguous `Task {}`): trigger the workflow after Swift
   changes. Do not push to `main` while it runs, or its own push fails and no release is made.
 - To force a release, roll `Vendor/mole` back one Mole version, push and trigger the workflow.
-- By hand: set `VERSION`, `scripts/bundle.sh`, the `ditto` zip, `scripts/appcast.sh`,
-  `scripts/dmg.sh`, then `gh release create v<version> build/Burrow.dmg build/Burrow.zip
-  build/appcast.xml --title "Burrow (Mole-GUI) <version>" --notes-file <notes>`. Never a draft or pre-release: `releases/latest` skips them.
+- By hand: set `VERSION`, `scripts/release-build.sh`, then `gh release create v<version>
+  build/release/*.dmg build/release/*.zip build/release/*.xml --title "Burrow (Mole-GUI) <version>" --notes-file <notes>`. Never a draft or pre-release: `releases/latest` skips them.
 
-Every installed Burrow reads `github.com/zhtshan/Mole-GUI/releases/latest/download/appcast.xml`
-(Sparkle 2, a binary target in Package.swift; the package itself clones Sparkle's whole history),
-downloads in the background and installs on quit, so a release without `appcast.xml` stalls every
-user on the old version. The zip is signed with an EdDSA key: locally from the login Keychain, in CI
+Every installed Burrow reads `github.com/zhtshan/Mole-GUI/releases/latest/download/<its appcast>`
+(arm64 and every copy from before the split: `appcast.xml`; Sparkle 2, a binary target in Package.swift; the package itself clones Sparkle's whole history),
+downloads in the background and installs on quit, so a release missing an appcast stalls
+those users on the old version. The zip is signed with an EdDSA key: locally from the login Keychain, in CI
 from the `SPARKLE_ED_KEY` repository secret (`generate_keys -x` export); the public key is
 `SUPublicEDKey` in `scripts/bundle.sh`. Never run `generate_keys` again or change that key: installed
 copies would reject every later update. Lose the private key and updates stop: keep an export off

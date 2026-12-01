@@ -1,5 +1,6 @@
 # Three times a day: when Mole has a newer release, vendor it, give Burrow the same version,
-# test, build and publish a release (dmg, zip, signed appcast) with Mole's Chinese notes.
+# test, build and publish a release (dmg, zip and signed appcast for arm64, x86_64 and universal)
+# with Mole's Chinese notes.
 # No new Mole, no build.
 name: Mole update
 
@@ -32,7 +33,7 @@ jobs:
   update:
     needs: check
     if: needs.check.outputs.version != ''
-    runs-on: macos-26-intel   # arm64 runners keep timing out in the queue; bundle.sh still builds --arch arm64
+    runs-on: macos-26-intel   # arm64 runners keep timing out in the queue; release-build.sh builds every architecture
     steps:
       - uses: actions/checkout@v7
 
@@ -54,11 +55,7 @@ jobs:
       - name: Build
         env:
           SPARKLE_ED_KEY: ${{ secrets.SPARKLE_ED_KEY }}
-        run: |
-          scripts/bundle.sh
-          ditto -c -k --keepParent build/Burrow.app build/Burrow.zip
-          scripts/appcast.sh
-          scripts/dmg.sh
+        run: scripts/release-build.sh
 
       - name: Commit and release
         env:
@@ -72,5 +69,5 @@ jobs:
           git add -A Vendor/mole VERSION
           git commit -m "Burrow $APP: Mole $MOLE"
           git push
-          gh release create "v$APP" build/Burrow.dmg build/Burrow.zip build/appcast.xml \
+          gh release create "v$APP" build/release/*.dmg build/release/*.zip build/release/*.xml \
             --title "Burrow (Mole-GUI) $APP" --notes-file build/notes.md

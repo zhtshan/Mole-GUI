@@ -1,12 +1,14 @@
 #!/bin/bash
 # Packs a built Burrow.app into a drag-to-Applications disk image.
-# Usage: scripts/dmg.sh [build dir]   (default: build/, expects build/Burrow.app from bundle.sh)
+# Usage: scripts/dmg.sh [arm64|x86_64|universal] [build dir]   (defaults: arm64, build/; expects
+# <build dir>/Burrow.app from bundle.sh with the same architecture)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-OUT="${1:-build}"
+ARCH="${1:-arm64}"
+OUT="${2:-build}"
 APP="$OUT/Burrow.app"
-DMG="$OUT/Burrow.dmg"
+DMG="$OUT/Burrow-$ARCH.dmg"
 [[ -d "$APP" ]] || { echo "No $APP; run scripts/bundle.sh first" >&2; exit 1; }
 
 STAGE="$(mktemp -d)/Burrow"
