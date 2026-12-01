@@ -1,3 +1,7 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Burrow (Mole-GUI): agent instructions
 
 Burrow is a native SwiftUI macOS app that gives a premium GUI to the Mole cleaner CLI
@@ -11,6 +15,11 @@ folders or memories.
   safety checks; the app answers prompts natively), `Reports.swift` (parsers), `TerminalText.swift`.
 - `Sources/Burrow/Design`: the design system (glow cards, dot-matrix numerals, gauges, motion).
 - `Sources/Burrow/Features`: one file per page; long-lived scans and stores live in `AppModel`.
+  Not pages: `Tray.swift` (menu bar card, live status only while open), `RemovalWatcher.swift`
+  (notices an app deleted anywhere, offers its leftovers via the same scan as `Leftovers.swift`),
+  `RunSheet.swift`, `Shared.swift`.
+- `Sources/Burrow/Tour.swift`: the `-tour <folder>` walk used by `scripts/demo-video.sh`; it only
+  navigates and replays a recorded run, never starts a Mole action or scan.
 - `Vendor/mole`: the bundled Mole engine (`VERSION` file). Do not edit it; update it as a whole.
 - `scripts/bundle.sh` builds `build/Burrow.app` (release binary + Mole + icon, ad-hoc signed).
 
@@ -18,6 +27,9 @@ folders or memories.
 - Xcode Command Line Tools only, no Xcode: `swift build`, `swift test`, `scripts/bundle.sh`.
 - The `@State` macro plugin ships only with Xcode, so use `@ViewState` (a typealias for
   `SwiftUI.State`) everywhere. Tests use Swift Testing (`import Testing`), not XCTest.
+- Tests live in `Tests/BurrowTests/ParserTests.swift`. One test: append `--filter <testName>` to the
+  `swift test` command below. Slow tests (real `mo uninstall --dry-run`) run only with
+  `BURROW_SLOW_TESTS=1`.
 - No new package dependencies without a recorded reason.
 
 ## Safety (this runs on the owner's real Mac)
