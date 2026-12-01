@@ -4,6 +4,8 @@
 
 # Burrow
 
+**English** · [简体中文](README.zh-CN.md)
+
 **The free, open-source Mac cleaner.** A native SwiftUI app for [Mole](https://github.com/tw93/Mole):
 clean caches, uninstall apps with their leftovers, map your disk and watch your Mac's health.
 
@@ -120,11 +122,12 @@ scripts/dmg.sh        # → build/Burrow.dmg
 BURROW_SLOW_TESTS=1 swift test --filter uninstallPreview   # drives a real Mole dry run in a terminal
 ```
 
-The Mole engine is vendored in `Vendor/mole` (version in `Vendor/mole/VERSION`). To update it,
-replace that folder with a newer Mole release's `libexec` contents.
+The Mole engine is vendored in `Vendor/mole` (version in `Vendor/mole/VERSION`). `scripts/update-mole.sh`
+replaces it with Mole's newest release; a workflow runs it three times a day and releases a matching Burrow.
 
 ## License
 
 GPL-3.0, the same as Mole. Mole © tw93 and contributors; source at
 [github.com/tw93/Mole](https://github.com/tw93/Mole) (the bundled `analyze-go` and `status-go`
-binaries are built from that source, tag `V1.65.0`).
+binaries are Mole's own arm64 release builds, checked against its `SHA256SUMS`, for the version in
+`Vendor/mole/VERSION`).
