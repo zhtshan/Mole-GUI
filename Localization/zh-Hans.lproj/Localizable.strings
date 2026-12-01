@@ -342,3 +342,25 @@
 "System" = "系统";
 "Time Machine" = "时间机器";
 "Virtualization" = "虚拟化";
+
+// 优化页步骤标题（Mole 优化目录里的名称，只在显示时翻译）
+"Finder Cache Refresh" = "刷新 Finder 缓存";
+"App State Cleanup" = "清理应用状态";
+"Broken Config Repair" = "修复损坏的配置";
+"Network Cache Refresh" = "刷新网络缓存";
+"Database Optimization" = "数据库优化";
+"Prevent Finder .DS_Store" = "阻止 Finder 生成 .DS_Store";
+"Legacy Overrides" = "旧版覆盖设置";
+"Network Stack Refresh" = "刷新网络协议栈";
+"Permission Repair" = "修复权限";
+"Spotlight Optimization" = "聚焦优化";
+"Spotlight Orphan Rules" = "聚焦残留规则";
+"Periodic Maintenance" = "定期维护";
+"Shared File Lists" = "共享文件列表";
+"Disk Health" = "磁盘健康";
+"Login Items" = "登录项";
+"Login Items Audit" = "登录项检查";
+"Quarantine Database Cleanup" = "清理隔离数据库";
+"Launch Agents Cleanup" = "清理启动代理";
+"Notifications" = "通知";
+"Usage Data" = "使用数据";
