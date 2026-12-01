@@ -10,7 +10,12 @@ VERSION="$(cat VERSION)"
 OUT="${1:-build}"
 ZIP="$OUT/Burrow.zip"
 SIGN="$(find .build/artifacts -path '*Sparkle/bin/sign_update' | head -1)"
-SIGNATURE="$("$SIGN" "$ZIP")"   # sparkle:edSignature="…" length="…"
+# CI passes the exported private key (generate_keys -x) in SPARKLE_ED_KEY instead of the Keychain.
+if [[ -n "${SPARKLE_ED_KEY:-}" ]]; then
+    SIGNATURE="$(printf '%s' "$SPARKLE_ED_KEY" | "$SIGN" --ed-key-file - "$ZIP")"
+else
+    SIGNATURE="$("$SIGN" "$ZIP")"   # sparkle:edSignature="…" length="…"
+fi
 
 cat > "$OUT/appcast.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -23,8 +28,8 @@ cat > "$OUT/appcast.xml" <<XML
       <sparkle:version>$VERSION</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <link>https://github.com/khan-umirzakoff/Mole-GUI/releases/tag/v$VERSION</link>
-      <enclosure url="https://github.com/khan-umirzakoff/Mole-GUI/releases/download/v$VERSION/Burrow.zip"
+      <link>https://github.com/zhtshan/Mole-GUI/releases/tag/v$VERSION</link>
+      <enclosure url="https://github.com/zhtshan/Mole-GUI/releases/download/v$VERSION/Burrow.zip"
                  type="application/octet-stream" $SIGNATURE />
     </item>
   </channel>

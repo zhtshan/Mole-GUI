@@ -58,8 +58,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSHumanReadableCopyright</key><string>GPL-3.0. Engine: Mole by tw93.</string>
-    <key>SUFeedURL</key><string>https://github.com/khan-umirzakoff/Mole-GUI/releases/latest/download/appcast.xml</string>
-    <key>SUPublicEDKey</key><string>QaDnpjb2kiIdqemydO9gyCCnyPQdQ2TuRqXxdx4cNjU=</string>
+    <key>SUFeedURL</key><string>https://github.com/zhtshan/Mole-GUI/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>jd4Ug8REuy4i41WXfTmilps/llO+CTFmJk/lK5yFBuA=</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>SUAutomaticallyUpdate</key><true/>
 </dict>

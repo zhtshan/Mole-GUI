@@ -1,0 +1,62 @@
+# Three times a day: when Mole has a newer release, vendor it, bump Burrow's patch version,
+# test, build and publish a release (dmg, zip, signed appcast). No new Mole, no build.
+name: Mole update
+
+on:
+  schedule:
+    - cron: "0 0,8,16 * * *"   # UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mole-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Mole release
+        id: mole
+        run: echo "version=$(scripts/update-mole.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Bump Burrow version
+        if: steps.mole.outputs.version != ''
+        id: app
+        run: |
+          IFS=. read -r major minor patch < VERSION
+          echo "$major.$minor.$((patch + 1))" > VERSION
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        if: steps.mole.outputs.version != ''
+        run: swift test --skip SessionTests   # SessionTests run Mole on Steam, which a runner does not have
+
+      - name: Build
+        if: steps.mole.outputs.version != ''
+        env:
+          SPARKLE_ED_KEY: ${{ secrets.SPARKLE_ED_KEY }}
+        run: |
+          scripts/bundle.sh
+          ditto -c -k --keepParent build/Burrow.app build/Burrow.zip
+          scripts/appcast.sh
+          scripts/dmg.sh
+
+      - name: Commit and release
+        if: steps.mole.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ steps.app.outputs.version }}
+          MOLE: ${{ steps.mole.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Vendor/mole VERSION
+          git commit -m "Burrow $APP: Mole $MOLE"
+          git push
+          gh release create "v$APP" build/Burrow.dmg build/Burrow.zip build/appcast.xml \
+            --title "Burrow $APP" --notes "Bundled Mole updated to $MOLE."
