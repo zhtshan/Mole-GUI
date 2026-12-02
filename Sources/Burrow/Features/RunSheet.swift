@@ -487,7 +487,7 @@ private struct LogLine: View {
     }
 
     private var icon: String {
-        guard let f = text.first, "→✓✗◎⊙➤⚙".contains(f) else { return "" }
+        guard let f = text.first, "→○✓✗◎⊙➤⚙".contains(f) else { return "" }
         return String(f)
     }
 
@@ -495,7 +495,7 @@ private struct LogLine: View {
         switch text.first {
         case "✓": Theme.accent
         case "✗": Theme.danger
-        case "→": .white.opacity(0.7)
+        case "→", "○": .white.opacity(0.7)
         default: Theme.tertiaryText
         }
     }

@@ -55,6 +55,40 @@ struct ParserTests {
         #expect(SectionReport.parse("====\n\u{1B}[0;34mDry Run Complete, No Changes Made\u{1B}[0m\n====").complete)
     }
 
+    /// Mole 1.75 marks a dry-run step with ○ instead of →; both are steps to run.
+    @Test func dryRunStepsWithTheNewIcon() {
+        let r = SectionReport.parse("""
+            ○ DRY RUN MODE, No files will be modified
+            ➤ User essentials
+              ○ User app cache · 7 items, 52.3MB dry
+              ◎ Trash · skipped, grant Full Disk Access to your terminal
+            ➤ Network Cache Refresh
+              ○ DNS cache refreshed
+            """)
+        #expect(r.notes.isEmpty)
+        #expect(r.sections.map(\.title) == ["User essentials", "Network Cache Refresh"])
+        #expect(r.sections[0].items[0].kind == .action && r.sections[0].items[0].bytes == 52_300_000)
+        #expect(r.sections[1].items.map(\.name) == ["DNS cache refreshed"])
+        #expect(r.actionCount == 2)
+        let spotlight = SectionReport.parse("➤ Spotlight Optimization\n  ○ Spotlight indexing is disabled")
+        #expect(spotlight.sections[0].items[0].kind == .skipped && spotlight.actionCount == 0)
+    }
+
+    /// `moleText` fills a translation with `String(format:)`: a translation with other
+    /// placeholders than its key would print garbage or crash.
+    @Test func translationsKeepTheirPlaceholders() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Localization/zh-Hans.lproj/Localizable.strings")
+        let table = try #require(NSDictionary(contentsOf: file) as? [String: String])
+        let placeholder = try NSRegularExpression(pattern: "%(?:[0-9]+\\$)?(?:@|lld|ld|d|%)")
+        func marks(_ s: String) -> [String] {
+            placeholder.matches(in: s, range: NSRange(s.startIndex..., in: s))
+                .map { (s as NSString).substring(with: $0.range).replacingOccurrences(of: #"[0-9]+\$"#, with: "", options: .regularExpression) }
+                .sorted()
+        }
+        for (key, value) in table { #expect(marks(key) == marks(value), "\(key)") }
+    }
+
     @Test func purgeAndSlim() {
         let purge = PurgeReport.parse("✓ [DRY RUN] ~/PROJECTS/A/node_modules, 1.5GB\n\r✓ [DRY RUN] ~/PROJECTS/A/apps/web/.next, 20MB\nWould free approximately: 1.52GB | Items: 2")
         #expect(purge.artifacts.count == 2)

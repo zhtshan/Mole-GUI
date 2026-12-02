@@ -525,8 +525,10 @@
 // 清理页条目说明
 "Grant Full Disk Access to Burrow" = "请为 Burrow 开启完全磁盘访问权限";
 "skipped (sizing unavailable)" = "无法计算大小";
-"Skipped %lld slow or incomplete root scans" = "跳过了 %lld 个较慢或未完成的根目录扫描";
-"Would free %@" = "可释放 %@";
+"skipped %@ slow/incomplete root scans" = "跳过了 %@ 个较慢或未完成的根目录扫描";
+"skipped %@ slow/incomplete root scan" = "跳过了 %@ 个较慢或未完成的根目录扫描";
+"Spotlight indexing is disabled" = "Spotlight 索引已关闭";
+"would free %@" = "可释放 %@";
 "would clean" = "将清理";
 "would prune" = "将清除";
 "build cache unused for 7 days" = "7 天未使用的构建缓存";
@@ -538,3 +540,158 @@
 "%lldd" = "%lld 天";
 "%lldh" = "%lld 小时";
 "%lldm" = "%lld 分钟";
+
+// 优化页（Mole optimize 的步骤结果；数字与大小用 %@ 代入，见 Localization.swift 的 moleText）
+"%@ unchanged" = "%@ 项无需改动";
+"%@ unavailable" = "%@ 项不可用";
+// 性能诊断
+"No sustained high-CPU bottleneck detected" = "未发现持续的高 CPU 瓶颈";
+"Likely bottleneck: %@" = "可能的瓶颈：%@";
+"Memory is tight" = "内存紧张";
+"Virtual machine holding %@" = "虚拟机占用 %@";
+"Virtual machine holding %@ with no running containers (likely Docker Desktop)" = "虚拟机占用 %@，但没有运行中的容器（可能是 Docker Desktop）";
+"Check Docker Desktop, UTM, or other virtualization tools for reclaimable memory" = "检查 Docker Desktop、UTM 等虚拟化工具，看看能否回收内存";
+"If this is Docker Desktop, quitting it reclaims all of it; it reserves memory even when idle" = "如果是 Docker Desktop，退出它即可全部回收；它空闲时也会占着内存";
+// Finder 缓存
+"QuickLook thumbnails refreshed" = "已刷新快速查看缩略图";
+"Icon services cache rebuilt" = "已重建图标服务缓存";
+"Failed to rebuild %@ Finder cache service(s)" = "%@ 个 Finder 缓存服务重建失败";
+"Failed to remove %@ Finder cache target(s)" = "%@ 个 Finder 缓存项删除失败";
+// 应用状态
+"App saved states optimized" = "已优化应用保存的状态";
+"Removed %@ old saved state(s)" = "已删除 %@ 个旧的应用状态";
+"Failed to remove %@ old saved state(s)" = "%@ 个旧的应用状态删除失败";
+"Failed to scan old saved states" = "扫描旧的应用状态失败";
+"Failed to prepare saved state scan" = "无法准备应用状态扫描";
+// 偏好设置
+"All preference files valid" = "所有偏好设置文件均有效";
+"Repaired %@ corrupted preference files" = "已修复 %@ 个损坏的偏好设置文件";
+"Preference scan hit its time budget" = "偏好设置扫描已达时间上限";
+"repaired %@ so far" = "目前已修复 %@ 个";
+// 网络
+"DNS cache refreshed" = "已刷新 DNS 缓存";
+"DNS cache refresh skipped" = "已跳过 DNS 缓存刷新";
+"active VPN detected" = "检测到正在使用 VPN";
+"macOS does not allow signaling mDNSResponder" = "macOS 不允许向 mDNSResponder 发送信号";
+"Failed to refresh DNS cache" = "DNS 缓存刷新失败";
+"Failed to inspect active VPN state" = "无法检查 VPN 状态";
+"Network cache refresh skipped (admin access required)" = "已跳过网络缓存刷新（需要管理员权限）";
+"Network stack already optimal" = "网络协议栈已是最佳状态";
+"Network routing table refreshed" = "已刷新网络路由表";
+"ARP cache cleared" = "已清除 ARP 缓存";
+"Network stack refresh" = "网络协议栈刷新";
+"Network stack refresh skipped" = "已跳过网络协议栈刷新";
+"Network stack refresh incomplete (%@ operation(s) failed)" = "网络协议栈刷新未完成（%@ 项操作失败）";
+"Network health check timed out" = "网络健康检查超时";
+"Failed to inspect network health" = "无法检查网络健康状态";
+// 数据库
+"Close these apps before database optimization: %@" = "优化数据库前请先关闭这些应用：%@";
+"Failed to inspect active apps before database optimization" = "无法检查正在运行的应用，未优化数据库";
+"All databases already optimized" = "所有数据库都已优化";
+"Already optimal for %@ databases" = "%@ 个数据库已是最佳状态";
+"Optimized %@ databases for Mail" = "已为 Mail 优化 %@ 个数据库";
+"No databases compacted" = "没有压缩任何数据库";
+"No databases found to optimize" = "没有找到需要优化的数据库";
+"Database optimization incomplete" = "数据库优化未完成";
+"Failed on %@ databases" = "%@ 个数据库优化失败";
+"Timed out on %@ databases" = "%@ 个数据库优化超时";
+"Skipped %@ databases over the %@ MB safety limit" = "跳过了 %@ 个超过 %@ MB 安全上限的数据库";
+"sqlite3 not available" = "sqlite3 不可用";
+// .DS_Store
+".DS_Store prevention already enabled on network & USB volumes" = "已禁止在网络卷和 USB 卷上生成 .DS_Store";
+".DS_Store prevention enabled on network & USB volumes" = "已开启禁止在网络卷和 USB 卷上生成 .DS_Store";
+"Failed to enable .DS_Store prevention" = "无法禁止生成 .DS_Store";
+"Failed to enable .DS_Store prevention for %@ volume type(s)" = "%@ 类卷无法禁止生成 .DS_Store";
+// 旧版覆盖设置
+"No legacy App Nap or disk-image overrides found" = "没有发现旧版 App Nap 或磁盘映像覆盖设置";
+"Removed override: %@" = "已移除覆盖设置：%@";
+"Would remove override: %@" = "将移除覆盖设置：%@";
+"Could not remove override: %@" = "无法移除覆盖设置：%@";
+"Skipped (whitelisted): %@" = "已跳过（在白名单中）：%@";
+// 权限
+"User directory permissions already optimal" = "用户目录权限已是最佳状态";
+"User directory permissions repaired" = "已修复用户目录权限";
+"File access issues resolved" = "已解决文件访问问题";
+"Failed to repair permissions" = "权限修复失败";
+"may not be needed" = "可能无需修复";
+"Disk permissions repair" = "磁盘权限修复";
+// Spotlight
+"Spotlight index already optimal" = "Spotlight 索引已是最佳状态";
+"Spotlight index verified" = "Spotlight 索引检查通过";
+"Spotlight index rebuild started" = "已开始重建 Spotlight 索引";
+"Spotlight index rebuild" = "Spotlight 索引重建";
+"Failed to rebuild Spotlight index" = "Spotlight 索引重建失败";
+"Failed to inspect Spotlight index (exit=%@)" = "无法检查 Spotlight 索引（退出码 %@）";
+"Spotlight speed check failed (%@ probe(s))" = "Spotlight 速度检查失败（%@ 次探测）";
+"Spotlight search rules already clean" = "Spotlight 搜索规则已是干净的";
+"Spotlight search rules changed or could not be read; kept" = "Spotlight 搜索规则已变化或无法读取，保持不变";
+"Removed %@ orphan Spotlight rule(s)" = "已删除 %@ 条失效的 Spotlight 规则";
+"Would remove %@ orphan Spotlight rule(s)" = "将删除 %@ 条失效的 Spotlight 规则";
+"Failed to remove orphan Spotlight rules" = "无法删除失效的 Spotlight 规则";
+"Failed to inspect Spotlight search rules" = "无法检查 Spotlight 搜索规则";
+// 定期维护
+"Periodic maintenance triggered" = "已触发定期维护";
+"Periodic maintenance already current (%@d ago)" = "定期维护已是最新（%@ 天前）";
+"Periodic maintenance skipped (not available on this macOS version)" = "已跳过定期维护（此 macOS 版本不支持）";
+"Periodic maintenance skipped (requires sudo)" = "已跳过定期维护（需要管理员权限）";
+"Failed to run periodic maintenance (exit=%@)" = "定期维护运行失败（退出码 %@）";
+// 共享文件列表
+"Shared file lists all healthy" = "共享文件列表均正常";
+"Shared file lists directory not found" = "未找到共享文件列表目录";
+"Repaired %@ corrupted shared file list(s)" = "已修复 %@ 个损坏的共享文件列表";
+"Failed to repair %@ corrupted shared file list(s)" = "%@ 个损坏的共享文件列表修复失败";
+"Failed to scan shared file lists" = "扫描共享文件列表失败";
+"Failed to prepare shared file list scan" = "无法准备共享文件列表扫描";
+// 磁盘
+"Disk verify" = "磁盘检查";
+"Disk verify skipped" = "已跳过磁盘检查";
+"skipped in dry-run" = "预览时跳过";
+"Disk filesystem verified OK" = "磁盘文件系统检查通过";
+"Disk issues detected" = "发现磁盘问题";
+"Disk verification failed (exit=%@)" = "磁盘检查失败（退出码 %@）";
+"Disk verification result was not recognized" = "无法识别磁盘检查结果";
+"Disk verification timed out" = "磁盘检查超时";
+// 登录项
+"No login items found" = "没有登录项";
+"Login items all healthy (%@ checked)" = "登录项均正常（已检查 %@ 项）";
+"%@ broken login item(s)" = "%@ 个失效的登录项";
+"remove via System Settings > General > Login Items" = "可在“系统设置 > 通用 > 登录项”中移除";
+"Broken login item: %@ (app not found)" = "失效的登录项：%@（找不到应用）";
+"Failed to inspect login items" = "无法检查登录项";
+"Failed to inspect login items (snapshot interrupted)" = "无法检查登录项（快照中断）";
+"Login items audit" = "登录项检查";
+"skipped in test mode" = "测试模式下跳过";
+"Login items audit incomplete (app inventory interrupted; no conclusions published)" = "登录项检查未完成（应用清单中断，未给出结论）";
+"Login items audit incomplete (app inventory timed out; no conclusions published)" = "登录项检查未完成（应用清单超时，未给出结论）";
+"Login items audit incomplete (app inventory unavailable; no conclusions published)" = "登录项检查未完成（应用清单不可用，未给出结论）";
+"Login items audit incomplete (could not prepare app inventory; no conclusions published)" = "登录项检查未完成（无法准备应用清单，未给出结论）";
+"Login items audit incomplete (owner state unknown; no conclusions published)" = "登录项检查未完成（归属状态未知，未给出结论）";
+"Login items audit incomplete (probe interrupted; no conclusions published)" = "登录项检查未完成（探测中断，未给出结论）";
+"Login items audit incomplete (time limit reached; no conclusions published)" = "登录项检查未完成（已达时间上限，未给出结论）";
+// 隔离数据库
+"Quarantine database already clean" = "隔离数据库已是干净的";
+"Quarantine history cleared (%@ entries)" = "已清除隔离记录（%@ 条）";
+"Failed to clean quarantine database" = "隔离数据库清理失败";
+"Failed to inspect quarantine database" = "无法检查隔离数据库";
+// 启动代理
+"Launch Agents all healthy" = "启动代理均正常";
+"%@ Launch Agent(s) point at a missing program" = "%@ 个启动代理指向不存在的程序";
+"left in ~/Library/LaunchAgents" = "保留在 ~/Library/LaunchAgents";
+// 通知与使用数据
+"Notification Center database is healthy (%@)" = "通知中心数据库正常（%@）";
+"Notification Center database cleaned (was %@)" = "已清理通知中心数据库（原为 %@）";
+"Notification Center cleanup skipped (database busy or locked)" = "已跳过通知中心清理（数据库正忙或被锁定）";
+"Failed to inspect Notification Center database size" = "无法检查通知中心数据库大小";
+"Knowledge database is healthy (%@)" = "知识数据库正常（%@）";
+"Knowledge database cleaned (was %@)" = "已清理知识数据库（原为 %@）";
+"Knowledge database cleanup skipped (database busy or locked)" = "已跳过知识数据库清理（数据库正忙或被锁定）";
+"Knowledge database not found" = "未找到知识数据库";
+"Failed to inspect Knowledge database size" = "无法检查知识数据库大小";
+// 已挂载的磁盘映像
+"Would offer detach for %@ mounted image(s)" = "将提示推出 %@ 个已挂载的磁盘映像";
+"Detached %@ mounted images" = "已推出 %@ 个已挂载的磁盘映像";
+"%@ mounted images still need manual review" = "还有 %@ 个已挂载的磁盘映像需要手动检查";
+"Review these mounted images and detach any you no longer need" = "检查这些已挂载的磁盘映像，推出不再需要的";
+// 其他
+"skipped (admin access required)" = "已跳过（需要管理员权限）";
+"Skipping sudo-required optimizations: admin access not granted" = "跳过需要管理员权限的优化：未授予管理员权限";

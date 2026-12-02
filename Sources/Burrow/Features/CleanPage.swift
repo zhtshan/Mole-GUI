@@ -180,9 +180,11 @@ struct OptimizePage: View {
     }
 
     private var footnote: String {
-        if scan.scanning { return scan.section.isEmpty ? "Mole is looking at your system…" : String(localized: "Checking \(scan.section)") }
+        if scan.scanning { return scan.section.isEmpty ? "Mole is looking at your system…" : String(localized: "Checking \(localized(scan.section))") }
         if let error = scan.error { return error }
-        if let tally = scan.report?.summary.first(where: { $0.contains("unchanged") }) { return tally.replacingOccurrences(of: " | ", with: " · ") }
+        if let tally = scan.report?.summary.first(where: { $0.contains("unchanged") }) {
+            return tally.components(separatedBy: " | ").map(moleText).joined(separator: " · ")
+        }
         return "Finder, DNS, Spotlight, preferences and more. Mole asks before anything needs your password."
     }
 

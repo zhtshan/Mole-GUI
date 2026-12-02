@@ -81,7 +81,8 @@ struct SectionReport {
             guard let icon = line.first else { continue }
             let kind: ReportItem.Kind
             switch icon {
-            case "→": kind = .action
+            // Mole 1.75 marks a dry-run step with ○ (earlier →); its one other ○ line is a skipped step.
+            case "→", "○": kind = line.hasSuffix("Spotlight indexing is disabled") ? .skipped : .action
             case "⊙": kind = .info
             case "◎": kind = .skipped
             case "✓": kind = .ok
