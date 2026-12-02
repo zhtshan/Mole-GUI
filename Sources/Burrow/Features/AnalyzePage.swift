@@ -69,13 +69,66 @@ final class DiskMap: ObservableObject {
     private var measured: [String: (result: AnalyzeResult, at: Date)] = [:]
     private static let wholeMacKey = "analyze --json"
     private var lastAttempt: Date?
+    /// Places the whole-Mac overview could not measure within Mole's 30-second limit per place
+    /// (Home, often), now being measured one at a time on their own, where that limit does not apply.
+    @Published private(set) var filling: Set<String> = []
+    private var fillTask: Task<Void, Never>?
 
     var current: String? { trail.last }
 
     init() {
         if let saved = ResultCache.load(Self.wholeMacKey), let r = try? Mole.decode(AnalyzeResult.self, from: saved.data) {
             measured[""] = (r, saved.date)
+            // A place's own scan counts only when it is not older than the overview it completes.
+            for path in Self.unmeasuredPlaces(in: r) {
+                if let own = ResultCache.load(Self.placeKey(path)), own.date >= saved.date,
+                   let placeResult = try? Mole.decode(AnalyzeResult.self, from: own.data) {
+                    measured[path] = (placeResult, own.date)
+                }
+            }
         }
+    }
+
+    /// A place's size on the whole-Mac view: Mole's figure, else the place's own scan; `nil` while
+    /// it has neither.
+    func placeSize(_ entry: AnalyzeResult.Entry) -> (size: Int64, partial: Bool)? {
+        guard entry.unmeasured else { return (entry.size, entry.partial) }
+        guard let own = measured[entry.path]?.result, let total = own.total_size, total > 0 else { return nil }
+        return (total, own.scan_status == "partial")
+    }
+
+    private static func unmeasuredPlaces(in r: AnalyzeResult) -> [String] {
+        (r.entries ?? []).filter { $0.unmeasured && !$0.isInsight }.map(\.path)
+    }
+
+    /// The cache file of one place's own scan ("/" would make a folder of the key).
+    private static func placeKey(_ path: String) -> String { wholeMacKey + " " + path.replacingOccurrences(of: "/", with: ":") }
+
+    /// Measures, one at a time, the places the overview on record left without a size.
+    private func fillUnmeasured() {
+        guard fillTask == nil, let overview = measured[""]?.result else { return }
+        let paths = Self.unmeasuredPlaces(in: overview).filter { measured[$0] == nil }
+        guard !paths.isEmpty else { return }
+        filling = Set(paths)
+        fillTask = Task {
+            for path in paths {
+                guard !Task.isCancelled else { return }
+                if let data = try? await Mole.capture(["analyze", "--json", path]),
+                   let r = try? Mole.decode(AnalyzeResult.self, from: data), !Task.isCancelled {
+                    measured[path] = (r, Date())
+                    ResultCache.save(data, as: Self.placeKey(path))
+                }
+                guard !Task.isCancelled else { return }
+                filling.remove(path)
+            }
+            fillTask = nil
+        }
+    }
+
+    private func stopFilling() {
+        fillTask?.cancel()
+        fillTask = nil
+        filling = []
     }
 
     /// Maps `path` below the current trail; `nil` maps the whole Mac.
@@ -103,6 +156,7 @@ final class DiskMap: ObservableObject {
         resultKey = current ?? ""
         measuredAt = hit.at
         error = nil
+        if current == nil { fillUnmeasured() }
     }
 
     /// Measures the whole Mac in the background when its map is missing or old, while the
@@ -129,6 +183,7 @@ final class DiskMap: ObservableObject {
         task?.cancel()
         let key = current ?? ""
         let args = ["analyze", "--json"] + (current.map { [$0] } ?? [])
+        if key.isEmpty { stopFilling() }
         loading = true
         error = nil
         startedAt = Date()
@@ -142,6 +197,11 @@ final class DiskMap: ObservableObject {
                 result = r
                 resultKey = key
                 measuredAt = Date()
+                if key.isEmpty {
+                    // A new overview needs new sizes for the places it again could not measure.
+                    for path in Self.unmeasuredPlaces(in: r) { measured[path] = nil }
+                    fillUnmeasured()
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 result = nil
@@ -328,7 +388,9 @@ struct AnalyzePage: View {
     }
 
     private var overview: some View {
-        let placesList = entries.filter { !$0.isInsight }
+        // An unmeasured place still gets its card, so Home never silently disappears.
+        let placesList = (map.result?.entries ?? []).filter { !$0.isInsight && ($0.size > 0 || $0.unmeasured) }
+            .sorted { (map.placeSize($0)?.size ?? 0) > (map.placeSize($1)?.size ?? 0) }
         let insights = entries.filter(\.isInsight)
         return VStack(alignment: .leading, spacing: 18) {
             // An even grid: three across for 3 or 6 places, otherwise two.
@@ -344,8 +406,22 @@ struct AnalyzePage: View {
                                     Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
                                         .frame(width: 26, height: 26).background(Circle().fill(.white))
                                 }
-                                MetricValue(value: entry.size.metric.value, unit: entry.size.metric.unit, dot: 5)
-                                Text(Self.placeLabel(entry.path)).caption().lineLimit(1)
+                                if let place = map.placeSize(entry) {
+                                    MetricValue(value: place.size.metric.value, unit: place.size.metric.unit, dot: 5)
+                                    Text(place.partial ? String(localized: "\(Self.placeLabel(entry.path)) · partly read")
+                                                       : Self.placeLabel(entry.path)).caption().lineLimit(1)
+                                } else if map.filling.contains(entry.path) {
+                                    // Mole's overview gives up on a big place after 30 s; its own scan does not.
+                                    HStack(spacing: 10) {
+                                        PulseDot()
+                                        Text("Scanning…").font(.system(size: 24, weight: .medium)).shimmer()
+                                    }
+                                    .frame(height: 44, alignment: .leading)
+                                    Text(String(localized: "\(Self.placeLabel(entry.path)) · measuring on its own")).caption().lineLimit(1)
+                                } else {
+                                    MetricValue(value: "-", dot: 5)
+                                    Text(String(localized: "\(Self.placeLabel(entry.path)) · not measured, open to scan")).caption().lineLimit(1)
+                                }
                             }
                         }
                     }
@@ -368,7 +444,7 @@ struct AnalyzePage: View {
                                 Image(systemName: entry.cleanable == true ? "sparkles" : "eye")
                                     .foregroundStyle(entry.cleanable == true ? Theme.accent : Glow.blue.color).frame(width: 18)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.name).font(.system(size: 13))
+                                    Text(moleText(entry.name)).font(.system(size: 13))
                                     Text((entry.path as NSString).abbreviatingWithTildeInPath).font(.system(size: 11)).foregroundStyle(Theme.tertiaryText)
                                 }
                                 Spacer()

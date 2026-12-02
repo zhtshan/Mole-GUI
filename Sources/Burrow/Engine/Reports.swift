@@ -272,7 +272,12 @@ struct AnalyzeResult: Decodable {
         /// folder it was found in and whose `size` is only the part it describes.
         let insight: Bool?
         let cleanable: Bool?
+        let scan_status: String?
         var id: String { path + name }
+        /// Mole gave up on it within the overview's time limit (often Home); scanning it alone works.
+        var unmeasured: Bool { size == 0 && scan_status == "unavailable" }
+        /// Some of it could not be read, so the size is a lower bound.
+        var partial: Bool { scan_status == "partial" }
         var isDirectory: Bool { is_dir ?? false }
         var isInsight: Bool { insight ?? false }
     }
@@ -283,6 +288,7 @@ struct AnalyzeResult: Decodable {
     let scan_status: String?
     let entries: [Entry]?
     let large_files: [Entry]?
+    let total_size: Int64?
 }
 
 struct HistoryResult: Decodable {

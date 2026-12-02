@@ -695,3 +695,23 @@
 // 其他
 "skipped (admin access required)" = "已跳过（需要管理员权限）";
 "Skipping sudo-required optimizations: admin access not granted" = "跳过需要管理员权限的优化：未授予管理员权限";
+
+// 磁盘地图
+"%@ · not measured, open to scan" = "%@ · 未能统计，点开单独扫描";
+"%@ · partly read" = "%@ · 部分无法读取，实际更大";
+// “值得看看”（Mole analyze 的 insight 条目名）
+"Gradle Cache" = "Gradle 缓存";
+"Xcode Archives" = "Xcode 归档";
+"Xcode DerivedData" = "Xcode 派生数据";
+"Xcode Simulators" = "Xcode 模拟器";
+"Old Downloads (90d+)" = "旧下载（90 天以上）";
+"Homebrew Cache" = "Homebrew 缓存";
+"System Logs" = "系统日志";
+"uv Cache" = "uv 缓存";
+"pip Cache" = "pip 缓存";
+"JetBrains Cache" = "JetBrains 缓存";
+"CocoaPods Cache" = "CocoaPods 缓存";
+"Spotify Cache" = "Spotify 缓存";
+"Docker Data" = "Docker 数据";
+"iOS Backups" = "iOS 备份";
+"%@ · measuring on its own" = "%@ · 总览中超时，正在单独统计";
