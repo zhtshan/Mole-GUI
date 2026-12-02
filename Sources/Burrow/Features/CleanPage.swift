@@ -103,6 +103,17 @@ struct ScanButton: View {
 struct OptimizePage: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var scan: Scan<SectionReport>
+    /// When Optimize last finished without an error. Mole re-runs its cache refreshes every time,
+    /// so its dry run never reaches zero steps and cannot say on its own that the Mac was optimized.
+    @AppStorage("optimize.lastRun") private var lastRun: Double = 0
+    /// Mole's "Applied N optimizations" from that run; -1 when it did not say.
+    @AppStorage("optimize.applied") private var applied = -1
+
+    /// A successful Optimize within the last day.
+    private var optimizedAt: Date? {
+        let date = Date(timeIntervalSince1970: lastRun)
+        return lastRun > 0 && date.timeIntervalSinceNow > -86_400 ? date : nil
+    }
 
     var body: some View {
         let report = scan.current
@@ -128,6 +139,15 @@ struct OptimizePage: View {
                                 } else if scan.report == nil {
                                     Text(L(scan.scanning ? "Checking…" : "Not checked yet"))
                                         .font(.system(size: 26, weight: .medium)).shimmer(scan.scanning)
+                                } else if optimizedAt != nil, applied >= 0 {
+                                    MetricValue(value: "\(applied)", unit: applied == 1 ? "item optimized" : "items optimized", dot: 7)
+                                } else if optimizedAt != nil {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Glow.sage.color)
+                                        Text("Optimized")
+                                    }
+                                    .font(.system(size: 34, weight: .semibold))
+                                    .transition(.blurFade)
                                 } else {
                                     MetricValue(value: "\(pendingSteps)", unit: pendingSteps == 1 ? "step to run" : "steps to run", dot: 7)
                                 }
@@ -141,7 +161,14 @@ struct OptimizePage: View {
                         HStack(spacing: 10) {
                             ScanButton(scanning: scan.scanning, title: "Recheck", start: scan.start, stop: scan.cancel)
                             Button("Optimize") {
-                                model.run("Optimizing", ["optimize"]) { scan.start() }
+                                var run: MoleSession?
+                                model.run("Optimizing", ["optimize"]) {
+                                    // A successful run shows its own result; the preview below is kept until Recheck.
+                                    guard let run, run.exitCode == 0 else { scan.start(); return }
+                                    lastRun = Date().timeIntervalSince1970
+                                    applied = run.lines.lazy.compactMap(Self.appliedCount).last ?? -1
+                                }
+                                run = model.session
                             }
                             .buttonStyle(.pill).disabled(scan.scanning || scan.report == nil)
                         }
@@ -182,10 +209,19 @@ struct OptimizePage: View {
     private var footnote: String {
         if scan.scanning { return scan.section.isEmpty ? "Mole is looking at your system…" : String(localized: "Checking \(localized(scan.section))") }
         if let error = scan.error { return error }
+        if let optimizedAt {
+            return String(localized: "Optimized \(optimizedAt.formatted(.relative(presentation: .named)))")
+        }
         if let tally = scan.report?.summary.first(where: { $0.contains("unchanged") }) {
             return tally.components(separatedBy: " | ").map(moleText).joined(separator: " · ")
         }
         return "Finder, DNS, Spotlight, preferences and more. Mole asks before anything needs your password."
+    }
+
+    /// "Applied 2 optimizations, 12MB cache cleaned" → 2.
+    private static func appliedCount(_ line: String) -> Int? {
+        guard line.hasPrefix("Applied ") else { return nil }
+        return line.split(separator: " ").dropFirst().first.flatMap { Int($0) }
     }
 
     /// Steps Mole would run, from its "Would apply N optimizations" summary.

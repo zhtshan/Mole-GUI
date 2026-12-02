@@ -724,3 +724,7 @@
 "Docker Data" = "Docker 数据";
 "iOS Backups" = "iOS 备份";
 "%@ · measuring on its own" = "%@ · 总览中超时，正在单独统计";
+"Optimized" = "已优化";
+"Optimized %@" = "上次优化：%@";
+"item optimized" = "项已优化";
+"items optimized" = "项已优化";

@@ -445,7 +445,7 @@ private struct StepRow: View {
             }
             .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(step.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(moleText(step.name)).font(.system(size: 13, weight: .medium)).lineLimit(1)
                     .foregroundStyle(review ? Theme.secondaryText : upcoming && !current ? Theme.tertiaryText : .white)
                     .shimmer(current)
                 if !detail.isEmpty { Text(detail).caption().lineLimit(1) }
