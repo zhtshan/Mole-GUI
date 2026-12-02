@@ -43,11 +43,12 @@ enum ByteSize {
         return bytes < 9e18 ? Int64(bytes) : nil
     }
 
-    /// "1.3 GB"; zero stays a number ("0 B") so the dotted numerals can draw it, and under a kilobyte
-    /// the unit is "B", as Mole writes it, not the English word "bytes". Always a decimal point,
+    /// "1.3 GB"; zero stays a number ("0 B") so the dotted numerals can draw it. Units are written
+    /// as Mole writes them: "B" under a kilobyte, not the English word "bytes", and "KB", not "kB". Always a decimal point,
     /// whatever the locale: it matches Mole's figures, and a dotted "11,27" reads like a clock.
     static func format(_ bytes: Int64) -> String {
         bytes.formatted(.byteCount(style: .decimal, spellsOutZero: false).locale(Locale(identifier: "en_US_POSIX")))
             .replacingOccurrences(of: " bytes", with: " B").replacingOccurrences(of: " byte", with: " B")
+            .replacingOccurrences(of: " kB", with: " KB")
     }
 }

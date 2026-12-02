@@ -24,7 +24,10 @@ struct SlimPage: View {
 
             if let apps = scan.report?.apps {
                 if apps.isEmpty {
-                    EmptyState(symbol: "checkmark.seal", text: "Every app is already Apple-silicon only.")
+                    // Mole also passes over many apps that still carry Intel code, so this does not
+                    // claim every app is Apple-silicon only.
+                    EmptyState(symbol: "checkmark.seal", text: "No apps to slim.",
+                               detail: "App Store, Apple, Rosetta, running and other users' apps are never slimmed.")
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 14)], spacing: 14) {
                         ForEach(apps) { app in
@@ -60,10 +63,20 @@ struct SlimPage: View {
         }
     }
 
+    /// Where Mole found the app: `/Applications` or `~/Applications`, or one plain folder below them
+    /// such as Utilities (never a bundle or a symlinked folder), as `collect_slim_candidates` looks.
     private func appPath(_ name: String) -> String {
-        let candidates = ["/Applications/\(name).app", "/Applications/\(name.replacingOccurrences(of: " ", with: "")).app",
-                          ("~/Applications/\(name).app" as NSString).expandingTildeInPath]
-        return candidates.first { FileManager.default.fileExists(atPath: $0) } ?? "/Applications"
+        let fm = FileManager.default
+        for root in ["/Applications", ("~/Applications" as NSString).expandingTildeInPath] {
+            if fm.fileExists(atPath: "\(root)/\(name).app") { return "\(root)/\(name).app" }
+            for folder in (try? fm.contentsOfDirectory(atPath: root)) ?? [] where !folder.hasSuffix(".app") {
+                let dir = "\(root)/\(folder)"
+                guard (try? fm.destinationOfSymbolicLink(atPath: dir)) == nil,
+                      fm.fileExists(atPath: "\(dir)/\(name).app") else { continue }
+                return "\(dir)/\(name).app"
+            }
+        }
+        return "/Applications"
     }
 
     private func slim() {

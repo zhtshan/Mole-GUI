@@ -156,6 +156,7 @@ struct BehaviourTests {
         #expect(ByteSize.format(0) == "0 B")
         #expect(ByteSize.format(1) == "1 B")
         #expect(ByteSize.format(512) == "512 B")
+        #expect(ByteSize.format(839_000) == "839 KB")
     }
 
     @Test func reportIdsSurviveReparse() {
