@@ -86,6 +86,36 @@ enum NumeralStyle {
         ("blue", Glow.blue.color), ("ember", Glow.ember.color), ("magenta", Glow.magenta.color),
     ] }
     static func color(_ name: String) -> Color { colors.first { $0.name == name }?.color ?? .white }
+
+    static func title(_ name: String) -> String {
+        switch name {
+        case "lime": "Accent"
+        case "ember": "Orange"
+        default: name.capitalized
+        }
+    }
+
+    /// The colours without repeats: a scheme's accent can be one of the glows (Eclipse: orange).
+    static var shownColors: [(name: String, color: Color, title: String)] {
+        var seen: [String] = []
+        return colors.compactMap { option in
+            let rgb = rgbKey(option.color)
+            guard !seen.contains(rgb) else { return nil }
+            seen.append(rgb)
+            return (option.name, option.color, title(option.name))
+        }
+    }
+
+    /// The shown colour that looks like `name`, so a hidden repeat still marks its twin as chosen.
+    static func shown(_ name: String) -> String {
+        let rgb = rgbKey(color(name))
+        return shownColors.first { rgbKey($0.color) == rgb }?.name ?? name
+    }
+
+    private static func rgbKey(_ color: Color) -> String {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return "\(color)" }
+        return [c.redComponent, c.greenComponent, c.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: ",")
+    }
 }
 
 /// A big dotted number with a plain unit next to it ("120.8" GB).

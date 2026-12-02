@@ -346,6 +346,18 @@ struct SettingsTests {
         #expect(!ConfigList.isHome("~/PROJECTS"))
     }
 
+    @Test func whitelistDefaultsComeFromMole() throws {
+        let base = try String(contentsOf: URL(fileURLWithPath: "Vendor/mole/lib/core/base.sh"), encoding: .utf8)
+        let d = ConfigList.moleDefaults(base)
+        #expect(d.count == 15)
+        #expect(d.first == "~/Library/Caches/ms-playwright*")
+        #expect(d.contains("~/.ollama/models/*"))
+        #expect(d.contains("~/Library/Mobile Documents*"))
+        #expect(!d.contains { $0.contains("FINDER_METADATA") })
+        let missing = ConfigList(url: URL(fileURLWithPath: NSTemporaryDirectory() + UUID().uuidString)) { d }
+        #expect(missing.read() == d)
+    }
+
     @Test func runningRunIsNotInterrupted() throws {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")

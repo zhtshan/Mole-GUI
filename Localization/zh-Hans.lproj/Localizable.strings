@@ -55,7 +55,7 @@
 "Clean %@?" = "清理 %@？";
 "Clean can remove" = "可清理内容";
 "Clean now" = "立即清理";
-"Clean, Optimize and Slim never touch these. Wildcards like * work." = "清理、优化和瘦身不会触碰这些路径。支持 * 通配符。";
+"Clean, project build folders and Slim never touch these. Wildcards like * work." = "清理、项目构建文件夹和应用瘦身不会触碰这些路径。支持 * 通配符。";
 "Cleaning your Mac" = "正在清理你的 Mac";
 "Clear search" = "清除搜索";
 "Clear selection" = "清除选择";
@@ -261,7 +261,13 @@
 "Waiting for your password" = "等待你的密码";
 "Web data" = "网页数据";
 "When you delete an app" = "当你删除应用时";
-"Where Projects looks for build folders." = "项目功能在设置中列出的文件夹里查找构建文件夹。";
+"Where Projects looks for build folders." = "「项目」页面在这些文件夹里查找构建文件夹。";
+"White" = "白";
+"Accent" = "强调色";
+"Violet" = "紫";
+"Blue" = "蓝";
+"Orange" = "橙";
+"Magenta" = "品红";
 "Whole Mac" = "整个 Mac";
 "Will be removed" = "将被删除";
 "Window state" = "窗口状态";

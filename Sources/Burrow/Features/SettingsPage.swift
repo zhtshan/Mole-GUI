@@ -4,8 +4,14 @@ import SwiftUI
 /// A line-based Mole config file (`whitelist`, `purge_paths`): comments are kept as they are.
 struct ConfigList {
     let url: URL
+    /// What Mole uses while the file does not exist.
+    var fallback: () -> [String] = { [] }
 
-    static let whitelist = ConfigList(url: home(".config/mole/whitelist"))
+    /// Without the file Mole protects its built-in defaults; a saved file replaces them, so they are
+    /// shown and saved as entries, as `mo clean --whitelist` does.
+    static let whitelist = ConfigList(url: home(".config/mole/whitelist")) {
+        moleDefaults((try? String(contentsOf: Mole.root.appendingPathComponent("lib/core/base.sh"), encoding: .utf8)) ?? "")
+    }
     static let purgePaths = ConfigList(url: home(".config/mole/purge_paths"))
 
     /// "~", "~/", "$HOME", "/Users/me/" and the like all name the home folder.
@@ -20,8 +26,20 @@ struct ConfigList {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(path)
     }
 
+    /// The entries of Mole's `DEFAULT_WHITELIST_PATTERNS` in `lib/core/base.sh`, with "~" for `$HOME`.
+    /// The Finder metadata sentinel is left out: Mole always adds it.
+    static func moleDefaults(_ baseScript: String) -> [String] {
+        guard let start = baseScript.range(of: "declare -a DEFAULT_WHITELIST_PATTERNS=(") else { return [] }
+        return baseScript[start.upperBound...].split(separator: "\n").lazy
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .prefix { $0 != ")" }
+            .filter { $0.hasPrefix("\"$HOME/") }
+            .map { "~" + $0.dropFirst(6).dropLast() }
+    }
+
     func read() -> [String] {
-        ((try? String(contentsOf: url, encoding: .utf8)) ?? "")
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return fallback() }
+        return text
             .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasPrefix("#") }
     }
@@ -78,19 +96,19 @@ struct SettingsPage: View {
                         }
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
                         HStack(spacing: 8) {
-                            ForEach(NumeralStyle.colors, id: \.name) { option in
+                            ForEach(NumeralStyle.shownColors, id: \.name) { option in
                                 Button { numeralColor = option.name } label: {
                                     Circle().fill(option.color).frame(width: 18, height: 18)
                                         .overlay {
                                             Circle().strokeBorder(.white, lineWidth: 2).padding(-4)
-                                                .opacity(numeralColor == option.name ? 1 : 0)
+                                                .opacity(NumeralStyle.shown(numeralColor) == option.name ? 1 : 0)
                                         }
                                         .frame(width: 26, height: 26).contentShape(Circle())
                                 }
                                 .buttonStyle(.plain)
-                                .help(option.name.capitalized)
-                                .accessibilityLabel("\(option.name.capitalized) numbers")
-                                .accessibilityAddTraits(numeralColor == option.name ? .isSelected : [])
+                                .help(L(option.title))
+                                .accessibilityLabel("\(localized(option.title)) numbers")
+                                .accessibilityAddTraits(NumeralStyle.shown(numeralColor) == option.name ? .isSelected : [])
                             }
                         }
                     }
@@ -99,7 +117,7 @@ struct SettingsPage: View {
 
             HStack(alignment: .top, spacing: 18) {
                 PathListCard(title: "Protected paths",
-                             caption: "Clean, Optimize and Slim never touch these. Wildcards like * work.",
+                             caption: "Clean, project build folders and Slim never touch these. Wildcards like * work.",
                              glow: .sage, entries: $whitelist) { ConfigList.whitelist.write($0) }
                 PathListCard(title: "Project scan folders",
                              caption: "Where Projects looks for build folders.",
