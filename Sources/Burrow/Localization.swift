@@ -11,3 +11,6 @@ import SwiftUI
 /// terminal output are never rewritten.
 @inline(__always)
 func L(_ key: String) -> LocalizedStringKey { LocalizedStringKey(key) }
+
+/// `L` for text the app has to take apart first: the translation as a `String`, or `key` itself.
+func localized(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: nil, table: nil) }

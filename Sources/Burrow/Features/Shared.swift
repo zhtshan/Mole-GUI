@@ -351,7 +351,7 @@ struct ReportRow: View {
             }
             .frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.system(size: 13)).foregroundStyle(item.kind == .ok ? Theme.secondaryText : .white)
+                Text(Self.name(item.name)).font(.system(size: 13)).foregroundStyle(item.kind == .ok ? Theme.secondaryText : .white)
                 if !cleanDetail.isEmpty {
                     Text(cleanDetail).font(.system(size: 11.5)).foregroundStyle(Theme.tertiaryText).lineLimit(2)
                 }
@@ -395,8 +395,36 @@ struct ReportRow: View {
         }
         var parts = detail.components(separatedBy: ", ")
         if item.kind == .action, let b = item.bytes, b > 0 { parts = parts.filter { ByteSize.first(in: $0) == nil } }
-        return parts.map(Self.itemCount).joined(separator: ", ")
+        return parts.map { Self.detailPart(Self.itemCount($0)) }.joined(separator: ", ")
     }
+
+    /// Mole's row name in the user's language: its own entry, else "Zed cache"-style names by
+    /// their last words (Mole has hundreds of "<app> cache" rows); otherwise as Mole wrote it.
+    static func name(_ name: String) -> String {
+        let whole = localized(name)
+        if whole != name { return whole }
+        for suffix in ["crash reports", "temp files", "caches", "cache", "logs"] where name.hasSuffix(" " + suffix) {
+            return name.dropLast(suffix.count) + localized(suffix)
+        }
+        return name
+    }
+
+    /// One part of a row's detail in the user's language; numbers and sizes are carried over.
+    private static func detailPart(_ part: String) -> String {
+        let whole = localized(part)
+        if whole != part { return whole }
+        let ns = part as NSString
+        if let m = scansSkipped.firstMatch(in: part, range: NSRange(location: 0, length: ns.length)),
+           let n = Int(ns.substring(with: m.range(at: 1))) {
+            return String(localized: "Skipped \(n) slow or incomplete root scans")
+        }
+        if part.hasPrefix("would free ") {
+            return String(localized: "Would free \(String(part.dropFirst("would free ".count)))")
+        }
+        return part
+    }
+
+    private static let scansSkipped = try! NSRegularExpression(pattern: "^skipped ([0-9]+) slow/incomplete root scans?$")
 
     /// Mole's "5 items" in the user's language; any other part stays as Mole wrote it.
     private static func itemCount(_ part: String) -> String {

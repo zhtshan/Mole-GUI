@@ -482,3 +482,49 @@
 // 磁盘地图总览卡片（Mole cmd/analyze/main.go；Home、Applications 已在上方）
 "User Library" = "用户资源库";
 "System Library" = "系统资源库";
+
+// 清理页条目（Mole clean 输出的条目名与说明，显示时翻译，解析仍用英文原文）
+// 条目名后缀："Zed cache" → "Zed 缓存"
+"cache" = "缓存";
+"caches" = "缓存";
+"logs" = "日志";
+"crash reports" = "崩溃报告";
+"temp files" = "临时文件";
+"Nothing to clean" = "没有可清理的内容";
+"Trash" = "废纸篓";
+"Mail Downloads" = "邮件下载";
+"Project caches" = "项目缓存";
+"User app cache" = "用户应用缓存";
+"User app logs" = "用户应用日志";
+"Maps geo tile cache" = "地图瓦片缓存";
+"Apple Media Services cache" = "Apple 媒体服务缓存";
+"Apple Python cache" = "Apple Python 缓存";
+"Docker build cache and dangling images" = "Docker 构建缓存与悬空镜像";
+"Postman partition caches" = "Postman 分区缓存";
+"Homebrew cleanup" = "Homebrew 清理";
+"Application Support logs/caches" = "Application Support 日志与缓存";
+"Docker storage" = "Docker 存储";
+"Xcode archives" = "Xcode 归档";
+"pnpm store" = "pnpm 存储";
+"Android system images" = "Android 系统镜像";
+"Build artifacts" = "构建产物";
+"Diagnostic reports" = "诊断报告";
+"QuickLook thumbnails" = "快速查看缩略图";
+"Saved application states" = "已保存的应用状态";
+"Recent items list" = "最近使用项目列表";
+"Recent items preferences" = "最近使用项目偏好设置";
+"Xcode unavailable simulators" = "Xcode 不可用的模拟器";
+"Update package leftovers" = "更新包残留";
+"Leaked browser profiles" = "残留的浏览器配置文件";
+"Podcasts download temp" = "播客下载临时文件";
+"Podcasts streamed media" = "播客流媒体缓存";
+"Home directory, .DS_Store" = "主目录 .DS_Store";
+"Crashlytics data" = "Crashlytics 数据";
+// 清理页条目说明
+"Grant Full Disk Access to Burrow" = "请为 Burrow 开启完全磁盘访问权限";
+"skipped (sizing unavailable)" = "无法计算大小";
+"Skipped %lld slow or incomplete root scans" = "跳过了 %lld 个较慢或未完成的根目录扫描";
+"Would free %@" = "可释放 %@";
+"would clean" = "将清理";
+"would prune" = "将清除";
+"build cache unused for 7 days" = "7 天未使用的构建缓存";
