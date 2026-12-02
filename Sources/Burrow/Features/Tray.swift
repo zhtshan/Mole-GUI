@@ -17,7 +17,7 @@ struct TrayView: View {
                 Text("Burrow").font(.system(size: 14, weight: .semibold))
                 Spacer()
                 if let score = s?.health_score {
-                    Tag(text: "Health \(score)", color: score >= 70 ? Theme.accent : score >= 45 ? .orange : Theme.danger)
+                    Tag(text: String(localized: "Health \(score)"), color: score >= 70 ? Theme.accent : score >= 45 ? .orange : Theme.danger)
                 }
             }
             .padding(.horizontal, 4)

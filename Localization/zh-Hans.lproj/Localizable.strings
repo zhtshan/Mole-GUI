@@ -80,7 +80,7 @@
 "Freed %@ · %@" = "已释放 %@ · %@";
 "Freed so far" = "目前已释放";
 "Group Containers" = "组容器";
-"Health %@" = "健康度 %@";
+"Health %lld" = "健康度 %lld";
 "Health score" = "健康评分";
 "Hide log" = "隐藏日志";
 "History" = "历史记录";
@@ -110,6 +110,7 @@
 "Looks in Downloads, Desktop, Documents, Mail and Telegram." = "扫描下载、桌面、文稿、邮件和 Telegram。";
 "MB/s" = "MB/s";
 "MB/s in" = "下行 MB/s";
+"KB/s in" = "下行 KB/s";
 "Manual" = "手动";
 "Map another folder…" = "添加其他文件夹…";
 "Measure this folder again (⌘R)" = "重新测量此文件夹 (⌘R)";
@@ -307,6 +308,7 @@
 "Load %@ · %lld procs" = "负载 %@ · %lld 个进程";
 "%@ of %@" = "%@ / %@";
 "%@ MB/s out" = "上行 %@ MB/s";
+"%@ KB/s out" = "上行 %@ KB/s";
 "%lld cycles" = "%lld 次循环";
 "Drawing %@ W" = "当前功耗 %@ 瓦";
 "step to run" = "个待执行步骤";
@@ -528,3 +530,11 @@
 "would clean" = "将清理";
 "would prune" = "将清除";
 "build cache unused for 7 days" = "7 天未使用的构建缓存";
+
+// 概览页
+"finishing" = "即将充满";
+"0 bytes" = "0 字节";
+// 运行时长（Mole 的 "9d 0h"）
+"%lldd" = "%lld 天";
+"%lldh" = "%lld 小时";
+"%lldm" = "%lld 分钟";

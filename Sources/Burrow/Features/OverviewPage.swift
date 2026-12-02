@@ -235,21 +235,40 @@ struct OverviewPage: View {
         return String(localized: "\(t(parts[0])): \(issues)")
     }
 
+    /// Mole's "9d 0h" / "3h 12m" in the user's language.
+    private static func uptimeText(_ uptime: String) -> String {
+        uptime.split(separator: " ").map { part in
+            guard let n = Int(part.dropLast()) else { return String(part) }
+            switch part.last {
+            case "d": return String(localized: "\(n)d")
+            case "h": return String(localized: "\(n)h")
+            case "m": return String(localized: "\(n)m")
+            default: return String(part)
+            }
+        }.joined(separator: " ")
+    }
+
     private var networkCard: some View {
         let s = monitor.status
         let rx = (s?.network ?? []).compactMap(\.rx_rate_mbs).reduce(0, +)
         let tx = (s?.network ?? []).compactMap(\.tx_rate_mbs).reduce(0, +)
+        let down = Self.rate(rx), up = Self.rate(tx)
         return GlowCard(glow: .graphite, style: .core, padding: 18) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Network").cardTitle().frame(height: 24)
-                MetricValue(value: String(format: "%.1f", rx), unit: "MB/s in", dot: 4.5, live: true)
+                MetricValue(value: down.value, unit: down.kb ? "KB/s in" : "MB/s in", dot: 4.5, live: true)
                 // A floor of 1 MB/s keeps an idle line flat instead of blowing tiny noise up to full height.
                 BarSpark(values: monitor.rxHistory, color: Theme.accent, maxValue: max(monitor.rxHistory.max() ?? 0, 1))
                     .frame(height: 34)
-                Text("\(String(format: "%.2f", tx)) MB/s out").caption()
+                if up.kb { Text("\(up.value) KB/s out").caption() } else { Text("\(up.value) MB/s out").caption() }
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    /// Mole's MB/s (1024-based) as KB/s below 1 MB/s, so a quiet line does not read as "0.0".
+    private static func rate(_ mbs: Double) -> (value: String, kb: Bool) {
+        mbs < 1 ? (String(format: "%.1f", mbs * 1024), true) : (String(format: "%.1f", mbs), false)
     }
 
     private func processesCard(_ s: SystemStatus?) -> some View {
@@ -258,7 +277,7 @@ struct OverviewPage: View {
                 HStack {
                     Text("Busiest processes").cardTitle()
                     Spacer()
-                    if let uptime = s?.uptime { Text("Up \(uptime)").caption() }
+                    if let uptime = s?.uptime { Text("Up \(Self.uptimeText(uptime))").caption() }
                 }
                 ForEach(s?.top_processes ?? []) { p in
                     HStack {
