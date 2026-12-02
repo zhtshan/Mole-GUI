@@ -63,8 +63,10 @@ screenshots of every page and the diff, never by Codex (no design taste); Codex 
 engine/backend code.
 
 ## Releases
-Burrow's version is Mole's version: `VERSION` equals `Vendor/mole/VERSION`, and a release is made
-when Mole has a new one. GitHub releases carry, for each of arm64, x86_64 and universal,
+Burrow's version is Mole's version (`VERSION` equals `Vendor/mole/VERSION`), released when Mole has a
+new one; a release of Burrow's own changes between Mole versions is `<Mole version>.<n>` (`1.75.0.1`,
+`1.75.0.2`, …; Sparkle's comparator was checked: 1.75.0 → 1.75.0.1 → 1.76.0 all update, `1.75.0-1`
+would not). GitHub releases carry, for each of arm64, x86_64 and universal,
 `Burrow-<arch>.dmg`, `Burrow-<arch>.zip` and its appcast (`appcast.xml` for arm64,
 `appcast-x86_64.xml`, `appcast-universal.xml`), all from `scripts/release-build.sh`; the notes are Mole's Chinese changelog (`scripts/mole-notes.sh <version>`).
 - Automatic: `.github/workflows/mole-update.yml` runs at 00, 08 and 16 UTC (and by hand). A Linux job
@@ -76,8 +78,10 @@ when Mole has a new one. GitHub releases carry, for each of arm64, x86_64 and un
   `gh workflow run ci.yml` (`.github/workflows/ci.yml`: `swift test` on the same runner, no commit
   or release); mole-update.yml builds nothing when Mole is current. Do not push to `main` while
   mole-update runs, or its own push fails and no release is made.
-- To force a release, roll `Vendor/mole` back one Mole version, push and trigger the workflow. It
-  only works when that gives a new Burrow version: a release of the same version already exists.
+- To release Burrow's own changes (UI and so on) without a new Mole: `gh workflow run mole-update.yml
+  -f gui_release=true`. It takes the next free `<Mole version>.<n>`, tests, builds, commits
+  `Burrow <version>` and releases with the commits since the latest release as notes. A new Mole found
+  in the same run wins and makes a normal Mole release.
 - By hand: set `VERSION`, `scripts/release-build.sh`, then `gh release create v<version>
   build/release/*.dmg build/release/*.zip build/release/*.xml --title "Burrow (Mole-GUI) <version>" --notes-file <notes>`. Never a draft or pre-release: `releases/latest` skips them.
 

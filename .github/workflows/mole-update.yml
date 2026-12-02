@@ -1,13 +1,19 @@
 # Three times a day: when Mole has a newer release, vendor it, give Burrow the same version,
 # test, build and publish a release (dmg, zip and signed appcast for arm64, x86_64 and universal)
 # with Mole's Chinese notes.
-# No new Mole, no build.
+# No new Mole, no build, unless run by hand with gui_release: then Burrow's own changes go out as
+# <Mole version>.<n> (1.75.0.1, 1.75.0.2, ...; Sparkle updates 1.75.0 -> 1.75.0.1 -> 1.76.0).
 name: Mole update
 
 on:
   schedule:
     - cron: "0 0,8,16 * * *"   # UTC
   workflow_dispatch:
+    inputs:
+      gui_release:
+        description: "Release Burrow's own changes even without a new Mole"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -32,22 +38,41 @@ jobs:
 
   update:
     needs: check
-    if: needs.check.outputs.version != ''
+    if: needs.check.outputs.version != '' || inputs.gui_release
     runs-on: macos-26-intel   # arm64 runners keep timing out in the queue; release-build.sh builds every architecture
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the GUI release notes list the commits since the last release
 
       - name: Vendor Mole
         id: mole
-        run: echo "version=$(scripts/update-mole.sh)" >> "$GITHUB_OUTPUT"
+        run: |
+          MOLE="$(scripts/update-mole.sh)"   # a failed download fails the job instead of reading as "no new Mole"
+          echo "version=$MOLE" >> "$GITHUB_OUTPUT"
 
-      - name: Set Burrow version to Mole's
+      - name: Set Burrow version
         id: app
         env:
+          GH_TOKEN: ${{ github.token }}
           MOLE: ${{ steps.mole.outputs.version }}
+          GUI_RELEASE: ${{ inputs.gui_release }}
         run: |
-          echo "$MOLE" > VERSION
-          echo "version=$MOLE" >> "$GITHUB_OUTPUT"
+          if [[ -n "$MOLE" ]]; then
+            APP="$MOLE"
+          elif [[ "$GUI_RELEASE" == true ]]; then
+            # No new Mole: the next free <Mole version>.<n>.
+            BASE="$(cat Vendor/mole/VERSION)"
+            TAGS="$(gh release list --limit 1000 --json tagName -q '.[].tagName')"
+            N=1
+            while grep -qxF "v$BASE.$N" <<< "$TAGS"; do N=$((N + 1)); done
+            APP="$BASE.$N"
+          else
+            echo "No new Mole and not a GUI release" >&2
+            exit 1
+          fi
+          echo "$APP" > VERSION
+          echo "version=$APP" >> "$GITHUB_OUTPUT"
 
       - name: Test
         run: swift test --skip SessionTests   # SessionTests run Mole on Steam, which a runner does not have
@@ -63,11 +88,19 @@ jobs:
           APP: ${{ steps.app.outputs.version }}
           MOLE: ${{ steps.mole.outputs.version }}
         run: |
-          scripts/mole-notes.sh "$MOLE" > build/notes.md
+          if [[ -n "$MOLE" ]]; then
+            scripts/mole-notes.sh "$MOLE" > build/notes.md
+            MESSAGE="Burrow $APP: Mole $MOLE"
+          else
+            PREV="$(gh release view --json tagName -q .tagName)"
+            { echo "Burrow 自身的更新（内置 Mole 仍为 $(cat Vendor/mole/VERSION)）。"; echo
+              git log --no-merges --pretty='- %s' "$PREV..HEAD"; } > build/notes.md
+            MESSAGE="Burrow $APP"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A Vendor/mole VERSION
-          git commit -m "Burrow $APP: Mole $MOLE"
+          git commit -m "$MESSAGE"
           git push
           gh release create "v$APP" build/release/*.dmg build/release/*.zip build/release/*.xml \
             --title "Burrow (Mole-GUI) $APP" --notes-file build/notes.md
