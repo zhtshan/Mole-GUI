@@ -143,9 +143,28 @@ struct BehaviourTests {
 
     @Test func purgeNotes() {
         let r = PurgeReport.parse("◎ Skipped 1 project scan root because scanning did not complete:\n  ~/P (status 124)\n✓ [DRY RUN] ~/P/a/node_modules, 1GB")
-        #expect(r.notes == ["Skipped 1 project scan root because scanning did not complete: ~/P"])
+        #expect(r.notes == ["Mole could not finish scanning this folder, so it skipped it: ~/P"])
         #expect(r.skippedRoots == ["~/P"])
         #expect(r.artifacts.count == 1)
+        let many = PurgeReport.parse("◎ Skipped 12 project scan roots because scanning did not complete:\n  ~/A (status 1)\n  ~/B (status 124)\n  and 10 more\nRe-run with 'mo purge --debug' to inspect the scan failure.")
+        #expect(many.notes == ["Mole could not finish scanning 12 folders, so it skipped them: ~/A, ~/B and 10 more"])
+    }
+
+    /// Build folders deep in a Python package belong to the repository, as Mole groups them.
+    @Test func purgeGroupsByProjectRoot() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("burrow-owner-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let fm = FileManager.default
+        for dir in ["repo/.git", "repo/app/services/__pycache__", "repo/web/node_modules", "lib/pkg/__pycache__", "loose/dist"] {
+            try fm.createDirectory(atPath: "\(root)/\(dir)", withIntermediateDirectories: true)
+        }
+        fm.createFile(atPath: "\(root)/repo/web/package.json", contents: nil)
+        fm.createFile(atPath: "\(root)/lib/pyproject.toml", contents: nil)
+        var marks: [String: (repo: Bool, project: Bool)] = [:]
+        #expect(PurgeReport.owner(of: "\(root)/repo/app/services/__pycache__", marks: &marks) == "\(root)/repo")
+        #expect(PurgeReport.owner(of: "\(root)/repo/web/node_modules", marks: &marks) == "\(root)/repo")
+        #expect(PurgeReport.owner(of: "\(root)/lib/pkg/__pycache__", marks: &marks) == "\(root)/lib")
+        #expect(PurgeReport.owner(of: "\(root)/loose/dist", marks: &marks) == "\(root)/loose")
     }
 
     @Test func appSizeFromMole() throws {

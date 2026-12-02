@@ -453,6 +453,8 @@
 " and %lld more" = " 等另外 %lld 个";
 "Mole could not check this build folder, so it keeps it: %@" = "Mole 无法检查此构建文件夹，因此保留它：%@";
 "Mole could not check %lld build folders, so it keeps them: %@" = "Mole 无法检查 %lld 个构建文件夹，因此保留它们：%@";
+"Mole could not finish scanning this folder, so it skipped it: %@" = "Mole 未能扫描完此文件夹，已跳过：%@";
+"Mole could not finish scanning %lld folders, so it skipped them: %@" = "Mole 未能扫描完 %lld 个文件夹，已跳过：%@";
 
 // 电池状态（Mole 读自 pmset）与健康度
 "charged" = "已充满";

@@ -357,7 +357,8 @@ struct Tag: View {
     var color: Color = .white
 
     var body: some View {
-        Text(L(text))
+        // A String, not a LocalizedStringKey: "__pycache__" must not turn into bold "pycache".
+        Text(localized(text))
             .font(.system(size: 11, weight: .medium))
             .padding(.horizontal, 9)
             .frame(height: 22)

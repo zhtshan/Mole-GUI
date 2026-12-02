@@ -125,14 +125,8 @@ struct PurgeReport {
         let bytes: Int64
         var expandedPath: String { (path as NSString).expandingTildeInPath }
         var kind: String { (path as NSString).lastPathComponent }
-        /// The project folder the artifact belongs to.
-        var project: String {
-            var url = URL(fileURLWithPath: expandedPath).deletingLastPathComponent()
-            while ["packages", "apps", "plugin", "package", "android", "app"].contains(url.lastPathComponent) {
-                url.deleteLastPathComponent()
-            }
-            return url.path
-        }
+        /// The project folder the artifact belongs to, as Mole groups it.
+        let project: String
     }
 
     var artifacts: [Artifact] = []
@@ -149,6 +143,35 @@ struct PurgeReport {
 
     private static let skippedRoot = try! NSRegularExpression(pattern: "^(.+) \\(status [0-9]+\\)$")
 
+    /// Mole's `MOLE_PURGE_MONOREPO_INDICATORS` and `MOLE_PURGE_PROJECT_INDICATORS` (lib/clean/purge_shared.sh).
+    private static let repoMarks = ["lerna.json", "pnpm-workspace.yaml", "nx.json", "rush.json", ".git"]
+    private static let projectMarks = ["package.json", "Cargo.toml", "go.mod", "pyproject.toml", "requirements.txt", "pom.xml",
+                                       "build.gradle", "terragrunt.hcl", "Gemfile", "composer.json", "pubspec.yaml",
+                                       "Package.swift", "Makefile", "build.zig", "build.zig.zon", ".git"]
+
+    /// Mole's `find_purge_project_root_for_artifact`: the nearest repository or workspace above the
+    /// artifact, else the nearest project manifest (searched no higher than two levels under home),
+    /// else its parent folder. `marks` caches each folder's check across one parse.
+    static func owner(of artifact: String, marks: inout [String: (repo: Bool, project: Bool)]) -> String {
+        let home = NSHomeDirectory()
+        let parent = (artifact as NSString).deletingLastPathComponent
+        var dir = parent, project: String?
+        while dir != "/", dir != home, !dir.isEmpty {
+            let m = marks[dir] ?? {
+                let has = { (name: String) in FileManager.default.fileExists(atPath: dir + "/" + name) }
+                let found = (repo: repoMarks.contains(where: has), project: projectMarks.contains(where: has))
+                marks[dir] = found
+                return found
+            }()
+            if m.repo { return dir }
+            if project == nil, m.project { project = dir }
+            let relative = dir.hasPrefix(home + "/") ? dir.dropFirst(home.count) : Substring(dir)
+            if project != nil, relative.filter({ $0 == "/" }).count < 2 { break }
+            dir = (dir as NSString).deletingLastPathComponent
+        }
+        return project ?? parent
+    }
+
     /// "◎ Could not inspect ~/a/dist; kept" → "~/a/dist".
     private static func uninspectedPath(_ line: String) -> String? {
         let path = line.dropFirst("◎ Could not inspect ".count).dropLast("; kept".count)
@@ -158,6 +181,8 @@ struct PurgeReport {
     static func parse(_ output: String) -> PurgeReport {
         var report = PurgeReport()
         var inSkipped = false
+        var skippedNote: (index: Int, count: Int)?
+        var marks: [String: (repo: Bool, project: Bool)] = [:]
         for line in TerminalText.lines(output) {
             if inSkipped {
                 let ns = NSRange(line.startIndex..., in: line)
@@ -172,24 +197,31 @@ struct PurgeReport {
                 uninspectedPath(line).map { report.uninspected.append($0) }
             } else if line.hasPrefix("Dry run incomplete") || line.hasPrefix("Dry run complete") {
                 report.complete = true
-            } else if line.hasPrefix("◎ Skipped") {
-                // The heading ends with a colon; the roots follow on their own lines.
-                var note = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
-                if note.hasSuffix(":") { note.removeLast() }
-                report.notes.append(note)
+            } else if line.hasPrefix("◎ Skipped"), line.contains("project scan root") {
+                // "◎ Skipped 2 project scan roots because scanning did not complete:"; the roots follow
+                // on their own lines and the note is written once they are known.
+                let count = line.split(separator: " ").dropFirst(2).first.flatMap { Int($0) } ?? 0
+                skippedNote = (report.notes.count, count)
+                report.notes.append("")
                 inSkipped = true
             } else if let r = line.range(of: "[DRY RUN] ") {
                 let rest = line[r.upperBound...]
                 guard let comma = rest.range(of: ", ", options: .backwards) else { continue }
-                report.artifacts.append(.init(path: String(rest[..<comma.lowerBound]),
-                                              bytes: ByteSize.first(in: String(rest[comma.upperBound...])) ?? 0))
+                let path = String(rest[..<comma.lowerBound])
+                report.artifacts.append(.init(path: path, bytes: ByteSize.first(in: String(rest[comma.upperBound...])) ?? 0,
+                                              project: owner(of: (path as NSString).expandingTildeInPath, marks: &marks)))
             } else if line.hasPrefix("Would free") {
                 report.summary = line
             }
         }
         report.artifacts.sort { $0.bytes > $1.bytes }
-        if !report.skippedRoots.isEmpty, let i = report.notes.firstIndex(where: { $0.hasPrefix("Skipped") }) {
-            report.notes[i] += ": " + report.skippedRoots.joined(separator: ", ")
+        if let (i, count) = skippedNote {
+            // Mole lists ten roots at most; the heading keeps the full count.
+            let n = max(count, report.skippedRoots.count)
+            let roots = report.skippedRoots.joined(separator: ", ")
+                + (n > report.skippedRoots.count ? String(localized: " and \(n - report.skippedRoots.count) more") : "")
+            report.notes[i] = n == 1 ? String(localized: "Mole could not finish scanning this folder, so it skipped it: \(roots)")
+                                     : String(localized: "Mole could not finish scanning \(n) folders, so it skipped them: \(roots)")
         }
         if !report.uninspected.isEmpty {
             let n = report.uninspected.count
