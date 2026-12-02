@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 rm -rf build/release
 mkdir -p build/release
 for arch in arm64 x86_64 universal; do
+    echo "==> $arch"
     dir="build/release/$arch"
     scripts/bundle.sh "$arch" "$dir"
     ditto -c -k --keepParent "$dir/Burrow.app" "$dir/Burrow-$arch.zip"
