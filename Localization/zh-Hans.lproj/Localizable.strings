@@ -104,10 +104,10 @@
 "Live health of this Mac" = "这台 Mac 的实时健康状态";
 "Live status stopped" = "实时状态已停止";
 "Looking in %@" = "正在扫描：%@";
-"Looking in Downloads, Desktop, Mail and Telegram" = "正在扫描下载、桌面、邮件和 Telegram";
+"Looking in Downloads, Desktop, Documents, iCloud, Mail and more" = "正在扫描下载、桌面、文稿、iCloud、邮件等位置";
 "Looking through your Library" = "正在扫描你的资源库";
 "Looking…" = "正在查找…";
-"Looks in Downloads, Desktop, Documents, Mail and Telegram." = "扫描下载、桌面、文稿、邮件和 Telegram。";
+"Looks in Downloads, Desktop, Documents, iCloud, Mail and more." = "扫描下载、桌面、文稿、iCloud、邮件等位置。";
 "MB/s" = "MB/s";
 "MB/s in" = "下行 MB/s";
 "KB/s in" = "下行 KB/s";
@@ -404,6 +404,10 @@
 "Downloads" = "下载";
 "Documents" = "文稿";
 "Library" = "资源库";
+"Desktop" = "桌面";
+"Public" = "公共";
+"Shared" = "共享";
+"Mail" = "邮件";
 "Applications" = "应用程序";
 "Drives" = "磁盘";
 "Your home folder" = "个人文件夹";
@@ -420,7 +424,8 @@
 "Search %lld apps" = "搜索 %lld 个应用";
 "1 file in Downloads and more" = "下载等位置中的 1 个文件";
 "%lld files in Downloads and more" = "下载等位置中的 %lld 个文件";
-"%lld disk images and packages in Downloads, Desktop, Mail and Telegram." = "下载、桌面、邮件和 Telegram 中的 %lld 个磁盘映像与安装包。";
+"%lld disk images and packages in Downloads, Desktop, Documents, iCloud, Mail and more." = "下载、桌面、文稿、iCloud、邮件等位置中的 %lld 个磁盘映像与安装包。";
+"No disk images or packages in Downloads, Desktop, Documents, iCloud, Mail and more." = "下载、桌面、文稿、iCloud、邮件等位置中没有磁盘映像或安装包。";
 "%lld files could not be moved to the Trash: " = "%lld 个文件无法移到废纸篓：";
 "1 file · %@" = "1 个文件 · %@";
 "%lld files · %@" = "%lld 个文件 · %@";

@@ -112,10 +112,39 @@ struct ParserTests {
         #expect(abs(area - 240_000) < 1)
     }
 
-    @Test func installerNames() {
-        #expect(InstallerScanner.isInstaller("Claude.dmg"))
-        #expect(InstallerScanner.isInstaller("BssPluginSetup.app.zip"))
-        #expect(!InstallerScanner.isInstaller("photos.zip"))
+    /// Like Mole, a zip counts by what it holds, not by its name.
+    @Test func installerZipsByContent() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("burrow-zip-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: "\(dir)/Tool.app/Contents", withIntermediateDirectories: true)
+        fm.createFile(atPath: "\(dir)/Tool.app/Contents/Info.plist", contents: Data("x".utf8))
+        fm.createFile(atPath: "\(dir)/photo.jpg", contents: Data("x".utf8))
+        func zip(_ name: String, _ items: [String]) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            p.currentDirectoryURL = URL(fileURLWithPath: dir)
+            p.arguments = ["-qr", name] + items
+            try p.run(); p.waitUntilExit()
+        }
+        try zip("安装包.zip", ["Tool.app"])
+        try zip("install-notes.zip", ["photo.jpg"])
+        fm.createFile(atPath: "\(dir)/broken.zip", contents: Data("not a zip".utf8))
+        #expect(InstallerScanner.isInstaller("\(dir)/Claude.dmg"))
+        #expect(InstallerScanner.isInstaller("\(dir)/安装包.zip"))
+        #expect(!InstallerScanner.isInstaller("\(dir)/install-notes.zip"))
+        #expect(!InstallerScanner.isInstaller("\(dir)/broken.zip"))
+    }
+
+    @Test func installerSources() {
+        let home = NSHomeDirectory()
+        let brew = InstallerFile(path: home + "/Library/Caches/Homebrew/downloads/" + String(repeating: "a", count: 64) + "--Tool.dmg",
+                                 bytes: 1, modified: .distantPast)
+        #expect(brew.source == "Homebrew")
+        #expect(brew.name == "Tool.dmg")
+        #expect(InstallerFile(path: home + "/Downloads/sub/a.dmg", bytes: 1, modified: .distantPast).source == "Downloads")
+        #expect(InstallerFile(path: home + "/Library/Mobile Documents/com~apple~CloudDocs/Downloads/a.pkg", bytes: 1, modified: .distantPast).source == "iCloud")
+        #expect(InstallerFile(path: "/Users/Shared/a.iso", bytes: 1, modified: .distantPast).source == "Shared")
     }
 }
 
@@ -124,6 +153,9 @@ struct BehaviourTests {
         #expect(Int64(0).metric.value.allSatisfy { $0.isNumber || $0 == "." || $0 == "," })
         #expect(ByteSize.format(0).contains("0"))
         #expect(ByteSize.format(11_270_000_000) == "11.27 GB")
+        #expect(ByteSize.format(0) == "0 B")
+        #expect(ByteSize.format(1) == "1 B")
+        #expect(ByteSize.format(512) == "512 B")
     }
 
     @Test func reportIdsSurviveReparse() {
