@@ -19,6 +19,6 @@ ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
 # ULFO (LZFSE) is the smallest format every supported macOS opens.
 hdiutil create -volname "Burrow" -srcfolder "$STAGE" -fs HFS+ -format ULFO -ov "$DMG" > /dev/null
-codesign --force --sign - "$DMG"
+codesign --force --sign "$(scripts/sign-identity.sh)" "$DMG"
 rm -rf "$(dirname "$STAGE")"
 echo "Built $DMG ($(du -h "$DMG" | cut -f1))"

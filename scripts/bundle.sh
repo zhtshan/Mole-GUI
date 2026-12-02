@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds Burrow.app: the release binary, the bundled Mole engine and the icon, ad-hoc signed.
+# Builds Burrow.app: the release binary, the bundled Mole engine and the icon, signed with the
+# "Burrow Self-Signed" certificate when a keychain has it (ad-hoc otherwise; scripts/sign-identity.sh).
 # Usage: scripts/bundle.sh [arm64|x86_64|universal] [output dir]   (defaults: arm64, build/)
 # Each architecture reads its own appcast, so an update keeps the architecture the user picked.
 set -euo pipefail
@@ -90,5 +91,5 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP"
+codesign --force --deep --sign "$(scripts/sign-identity.sh)" "$APP"
 echo "Built $APP for $ARCH ($(du -sh "$APP" | cut -f1))"

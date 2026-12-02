@@ -93,6 +93,7 @@ from the `SPARKLE_ED_KEY` repository secret (`generate_keys -x` export); the pub
 `SUPublicEDKey` in `scripts/bundle.sh`. Never run `generate_keys` again or change that key: installed
 copies would reject every later update. Lose the private key and updates stop: keep an export off
 this Mac. The owner's global gitignore ignores `*.yml`, so add workflow files with `git add -f`.
+Apps are signed with the self-signed "Burrow Self-Signed" code signing certificate (`scripts/sign-identity.sh`; ad-hoc when no keychain has it, but `release-build.sh` refuses): macOS keeps granted permissions only while the designated requirement (`certificate leaf`) stays the same, and ad-hoc pins the code hash. CI imports it from the `SIGN_P12` (base64 .p12) and `SIGN_P12_PASSWORD` secrets. Never replace that certificate, and keep its .p12 off this Mac like the Sparkle key.
 Test an update end to end with a copy that has another bundle id and a local http appcast
 (`NSAllowsLocalNetworking`), never with the owner's own defaults.
 

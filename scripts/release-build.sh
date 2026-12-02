@@ -6,6 +6,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# Ad-hoc releases make macOS ask for every permission again after each update.
+[[ "$(scripts/sign-identity.sh)" != - ]] || { echo "No \"Burrow Self-Signed\" certificate in any keychain" >&2; exit 1; }
 rm -rf build/release
 mkdir -p build/release
 for arch in arm64 x86_64 universal; do
