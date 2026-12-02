@@ -72,9 +72,12 @@ when Mole has a new one. GitHub releases carry, for each of arm64, x86_64 and un
   `VERSION`, `swift test --skip SessionTests` (they need Steam), build (`release-build.sh`; arm64 is
   cross-compiled), commit `Burrow <v>: Mole <v>` to `main` and `gh release create`. arm64 runners
   kept timing out in the queue, hence Intel. CI's Xcode 26 Swift is older than the local 6.4
-  toolchain and rejects code it accepts (an ambiguous `Task {}`): trigger the workflow after Swift
-  changes. Do not push to `main` while it runs, or its own push fails and no release is made.
-- To force a release, roll `Vendor/mole` back one Mole version, push and trigger the workflow.
+  toolchain and rejects code it accepts (an ambiguous `Task {}`): after Swift changes, push and run
+  `gh workflow run ci.yml` (`.github/workflows/ci.yml`: `swift test` on the same runner, no commit
+  or release); mole-update.yml builds nothing when Mole is current. Do not push to `main` while
+  mole-update runs, or its own push fails and no release is made.
+- To force a release, roll `Vendor/mole` back one Mole version, push and trigger the workflow. It
+  only works when that gives a new Burrow version: a release of the same version already exists.
 - By hand: set `VERSION`, `scripts/release-build.sh`, then `gh release create v<version>
   build/release/*.dmg build/release/*.zip build/release/*.xml --title "Burrow (Mole-GUI) <version>" --notes-file <notes>`. Never a draft or pre-release: `releases/latest` skips them.
 

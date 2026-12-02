@@ -1,0 +1,19 @@
+# By hand, after Swift changes: build and test on the same runner as the release workflow.
+# Its Xcode Swift is older than the local toolchain and can reject code that builds here.
+# Nothing is committed or released.
+name: CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26-intel   # the runner mole-update.yml builds releases on
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: swift test --skip SessionTests   # SessionTests run Mole on Steam, which a runner does not have
