@@ -493,6 +493,8 @@ struct RunProgress: Equatable {
             case "◎":
                 // A heading such as "Matched 2 app(s):", not a step.
                 if body.hasPrefix("Matched ") || body.hasPrefix("Selected ") { continue }
+                // "Use --dry-run to preview, --whitelist to manage protected paths": flags the app sets itself.
+                if body.hasPrefix("Use --dry-run") { continue }
                 // The list above a confirmation: no section, no "[n/m]", nothing done yet.
                 // Not a diagnosis such as "Memory pressure: swap 15GB of 16GB used, 36% free".
                 let (name, size) = nameAndSize(body)

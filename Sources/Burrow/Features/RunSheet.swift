@@ -313,7 +313,7 @@ private struct RunActivity: View {
                     }
                 }
                 .frame(width: 18, height: 18)
-                Text(L(activity))
+                Text(moleText(activity))
                     .font(.system(size: 13.5, weight: .medium))
                     .lineLimit(1).truncationMode(.middle)
                     .shimmer(working)
@@ -448,7 +448,7 @@ private struct StepRow: View {
                 Text(moleText(step.name)).font(.system(size: 13, weight: .medium)).lineLimit(1)
                     .foregroundStyle(review ? Theme.secondaryText : upcoming && !current ? Theme.tertiaryText : .white)
                     .shimmer(current)
-                if !detail.isEmpty { Text(detail).caption().lineLimit(1) }
+                if !detail.isEmpty { Text(moleLine(detail)).caption().lineLimit(1) }
             }
             Spacer(minLength: 8)
             if let bytes = step.bytes {
@@ -477,7 +477,7 @@ private struct LogLine: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(icon).foregroundStyle(iconColor).frame(width: 12)
-            Text(body(of: text))
+            Text(moleLine(body(of: text)))
                 .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(text.hasPrefix("➤") ? .white : Theme.secondaryText)
                 .fontWeight(text.hasPrefix("➤") ? .semibold : .regular)

@@ -477,7 +477,7 @@ struct LeftoverTests {
         let declined = RunProgress.parse(lines: ["✓ ~/Library/Caches/com.app", "➤ Remove 1 app, 2MB  Enter confirm, ESC cancel:"], live: "")
         #expect(declined.steps.isEmpty)
 
-        let clean = RunProgress.parse(lines: ["➤ Notification Center", "✓ Chrome, freed 5MB", "➤ User essentials", "✓ User app cache · 12 items, 1.20GB", "✓ Trash · emptied",
+        let clean = RunProgress.parse(lines: ["◎ Use --dry-run to preview, --whitelist to manage protected paths", "➤ Notification Center", "✓ Chrome, freed 5MB", "➤ User essentials", "✓ User app cache · 12 items, 1.20GB", "✓ Trash · emptied",
                                               "Tracked cleanup: 1.5GB"], live: "")
         #expect(clean.steps.map(\.section) == ["Notification Center", "User essentials", "User essentials"])
         #expect(clean.steps[1].detail == "12 items, 1.20GB" && clean.steps[2].bytes == nil)

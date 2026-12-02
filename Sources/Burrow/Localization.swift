@@ -38,7 +38,27 @@ func moleText(_ s: String) -> String {
         let format = localized(key)
         if format != key { return String(format: format, String(s[colon.upperBound...])) }
     }
+    // Spinner text: "Scanning Geod temp files" is "Scanning %@" around the translated rest.
+    for verb in ["Scanning", "Checking", "Cleaning", "Removing"] where s.hasPrefix(verb + " ") {
+        let key = verb + " %@"
+        let format = localized(key)
+        if format != key { return String(format: format, moleText(String(s.dropFirst(verb.count + 1)))) }
+    }
+    // A name with no entry keeps its brand and translates its kind: "Arc GPU cache" finds "%@ GPU cache".
+    let words = s.split(separator: " ")
+    for n in stride(from: min(3, words.count - 1), through: 1, by: -1) {
+        let key = "%@ " + words.suffix(n).joined(separator: " ")
+        let format = localized(key)
+        if format != key { return String(format: format, words.dropLast(n).joined(separator: " ")) }
+    }
     return s
+}
+
+/// A whole line of Mole's ("User app cache · 8 items, 136.4MB"): each part on its own.
+func moleLine(_ s: String) -> String {
+    s.components(separatedBy: " · ").map { part in
+        part.components(separatedBy: ", ").map(moleText).joined(separator: ", ")
+    }.joined(separator: " · ")
 }
 
 private let moleNumber = try! NSRegularExpression(pattern: "[0-9]+(?:\\.[0-9]+)?(?:TB|GB|MB|KB|B)?")
