@@ -356,6 +356,14 @@ struct SettingsTests {
         #expect(!s[0].looksInterrupted)
         #expect(s[1].looksInterrupted)
     }
+
+    @Test func historySizesAndRebuiltWording() throws {
+        let json = #"{"sessions":[{"command":"optimize","started_at":"x","size":"0B"},{"command":"uninstall","started_at":"x","size":"47.0MB"},{"command":"clean","started_at":"x","size":"4.26GB"},{"command":"slim","started_at":"x","size":"512B"}]}"#
+        let s = try JSONDecoder().decode(HistoryResult.self, from: Data(json.utf8)).sessions ?? []
+        #expect(s.map(\.shownSize) == ["", "47.0 MB", "4.26 GB", "512 B"])
+        #expect(s[0].rebuiltText(2) == "2 optimized")
+        #expect(s[3].rebuiltText(3) == "3 apps slimmed")
+    }
 }
 
 struct LeftoverTests {

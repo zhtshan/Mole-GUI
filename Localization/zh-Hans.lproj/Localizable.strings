@@ -320,15 +320,17 @@
 "%lld skipped" = "%lld 项已跳过";
 "%lld failed" = "%lld 项失败";
 "%lld rebuilt" = "%lld 项已重建";
+"%lld optimized" = "%lld 项已优化";
+"%lld apps slimmed" = "%lld 个应用已瘦身";
 "1 run" = "1 次运行";
 "%lld runs" = "%lld 次运行";
-"%lld previews hidden" = "已隐藏 %lld 次预览";
+"%lld previews and empty runs hidden" = "已隐藏 %lld 条预览和空记录";
 "Remove all %lld build folders?" = "移除全部 %lld 个构建文件夹？";
 "Move 1 build folder to the Trash?" = "将 1 个构建文件夹移入废纸篓？";
 "Move %lld build folders to the Trash?" = "将 %lld 个构建文件夹移入废纸篓？";
 "%lld selected · %@" = "已选 %lld · %@";
 "System caches need your administrator password." = "清理系统缓存需要你的管理员密码。";
-"%lld previews ran, but nothing was changed." = "已运行 %lld 次预览，但未做任何更改。";
+"%lld previews and empty runs, none of them changed anything." = "%lld 条预览和空记录，都没有改动任何东西。";
 
 // 清理页分类卡片标题（Mole 的 start_section 名称，只在显示时翻译）
 "User essentials" = "用户基础";

@@ -39,7 +39,7 @@ struct HistoryPage: View {
             } else {
                 EmptyState(symbol: "clock", text: all.isEmpty ? "Nothing yet." : "No changes yet.",
                            detail: all.isEmpty ? "Runs appear here after you clean, uninstall or optimize."
-                                               : String(localized: "\(all.count) previews ran, but nothing was changed."),
+                                               : String(localized: "\(all.count) previews and empty runs, none of them changed anything."),
                            actionTitle: all.isEmpty ? nil : "Show previews") { showPreviews = true }
             }
         }
@@ -49,7 +49,7 @@ struct HistoryPage: View {
     private var summary: String {
         let hidden = all.count - sessions.count
         return (sessions.count == 1 ? String(localized: "1 run") : String(localized: "\(sessions.count) runs"))
-            + (hidden > 0 ? " · " + String(localized: "\(hidden) previews hidden") : "")
+            + (hidden > 0 ? " · " + String(localized: "\(hidden) previews and empty runs hidden") : "")
     }
 
     private func row(_ s: HistoryResult.Session, last: Bool) -> some View {
@@ -75,13 +75,13 @@ struct HistoryPage: View {
                                 if let n = a.trashed, n > 0 { Tag(text: String(localized: "\(n) to Trash")) }
                                 if let n = a.skipped, n > 0, !s.isPreview { Tag(text: String(localized: "\(n) skipped"), color: .orange) }
                                 if let n = a.failed, n > 0 { Tag(text: String(localized: "\(n) failed"), color: Theme.danger) }
-                                if let n = a.rebuilt, n > 0 { Tag(text: String(localized: "\(n) rebuilt"), color: Glow.blue.color) }
+                                if let n = a.rebuilt, n > 0 { Tag(text: s.rebuiltText(n), color: Glow.blue.color) }
                             }
                         }
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(s.size ?? "").font(.system(size: 20, weight: .semibold)).monospacedDigit()
+                        Text(s.shownSize).font(.system(size: 20, weight: .semibold)).monospacedDigit()
                         Text("\(s.items ?? 0) items").caption()
                     }
                 }
@@ -125,6 +125,21 @@ extension HistoryResult.Session {
         case "slim": "Slim apps"
         default: baseCommand.capitalized
         }
+    }
+
+    /// Mole logs every applied optimization and every slimmed app as REBUILT.
+    func rebuiltText(_ n: Int) -> String {
+        switch baseCommand {
+        case "optimize": String(localized: "\(n) optimized")
+        case "slim": String(localized: "\(n) apps slimmed")
+        default: String(localized: "\(n) rebuilt")
+        }
+    }
+
+    /// Mole's "47.0MB" as "47.0 MB", like sizes elsewhere; nothing for "0B", which an optimization always reports.
+    var shownSize: String {
+        guard let size, size != "0B" else { return "" }
+        return size.replacingOccurrences(of: #"(\d)([KMGT]?B)$"#, with: "$1 $2", options: .regularExpression)
     }
 
     /// A real run that removed, trashed, rebuilt or failed something.
