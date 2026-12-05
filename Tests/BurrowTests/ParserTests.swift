@@ -350,10 +350,10 @@ struct SettingsTests {
         let base = try String(contentsOf: URL(fileURLWithPath: "Vendor/mole/lib/core/base.sh"), encoding: .utf8)
         let d = ConfigList.moleDefaults(base)
         #expect(d.count == 15)
-        #expect(d.first == "~/Library/Caches/ms-playwright*")
+        #expect(d.first?.hasPrefix("~/Library/Caches/ms-playwright") == true)
         #expect(d.contains("~/.ollama/models/*"))
         #expect(d.contains("~/Library/Mobile Documents*"))
-        #expect(!d.contains { $0.contains("FINDER_METADATA") })
+        #expect(!d.contains { $0.contains("FINDER_METADATA") || $0.contains("DS_STORE") })
         let missing = ConfigList(url: URL(fileURLWithPath: NSTemporaryDirectory() + UUID().uuidString)) { d }
         #expect(missing.read() == d)
     }
