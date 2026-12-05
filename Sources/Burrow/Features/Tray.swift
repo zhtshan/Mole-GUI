@@ -14,7 +14,7 @@ struct TrayView: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 20, height: 20).accessibilityHidden(true)
-                Text("Burrow").font(.system(size: 14, weight: .semibold))
+                Text("Burrow").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primaryText)
                 Spacer()
                 if let score = s?.health_score {
                     Tag(text: String(localized: "Health \(score)"), color: score >= 70 ? Theme.accent : score >= 45 ? .orange : Theme.danger)
@@ -174,7 +174,7 @@ private struct TrayRow: View {
         HStack(spacing: 8) {
             Button(action: action) {
                 HStack(spacing: 8) {
-                    Text(L(title)).font(.system(size: 13))
+                    Text(L(title)).font(.system(size: 13)).foregroundStyle(Theme.primaryText)
                     Spacer()
                     if busy { PulseDot() }
                     Text(value).font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(Theme.secondaryText)
