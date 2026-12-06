@@ -742,6 +742,14 @@
 "Cleaning %@" = "正在清理 %@";
 "Removing %@" = "正在移除 %@";
 "emptied" = "已清空";
+"would empty" = "将清空";
+"skipped" = "已跳过";
+"grant Full Disk Access to your terminal" = "需要开启完全磁盘访问权限";
+"removed %@ items" = "已删除 %@ 项";
+"removed %@ item" = "已删除 %@ 项";
+"%@ could not be removed" = "%@ 项无法删除";
+"%@ items could not be removed" = "%@ 项无法删除";
+"%@ item could not be removed" = "%@ 项无法删除";
 "%@ item" = "%@ 项";
 "%@ cache" = "%@ 缓存";
 "%@ caches" = "%@ 缓存";

@@ -115,6 +115,44 @@ struct SectionReport {
         report.sections.removeAll { $0.items.isEmpty }
         return report
     }
+
+    /// Mole's Trash row ("would empty, 93 items") has no size; Burrow measures `trash` itself.
+    @MainActor func withTrashSize(_ trash: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".Trash")) -> SectionReport {
+        var report = self
+        for s in report.sections.indices {
+            guard let i = report.sections[s].items.firstIndex(where: { $0.name == "Trash" && $0.kind == .action && $0.bytes == nil }),
+                  let size = TrashSize.of(trash) else { continue }
+            let old = report.sections[s].items[i]
+            report.sections[s].items[i] = .init(id: old.id, kind: old.kind, name: old.name, detail: old.detail, bytes: size)
+        }
+        return report
+    }
+}
+
+/// The allocated size of a folder (what `du` counts), remembered for a minute: a scan re-parses
+/// its growing output many times.
+enum TrashSize {
+    @MainActor private static var memo: (url: URL, date: Date, bytes: Int64?)?
+
+    @MainActor static func of(_ url: URL) -> Int64? {
+        if let m = memo, m.url == url, Date().timeIntervalSince(m.date) < 60 { return m.bytes }
+        let bytes = measure(url)
+        memo = (url, Date(), bytes)
+        return bytes
+    }
+
+    static func measure(_ url: URL) -> Int64? {
+        let fm = FileManager.default
+        // Unreadable without Full Disk Access: no size rather than a wrong zero.
+        guard (try? fm.contentsOfDirectory(atPath: url.path)) != nil else { return nil }
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
+        var total: Int64 = 0
+        for case let file as URL in fm.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: nil) ?? .init() {
+            let v = try? file.resourceValues(forKeys: Set(keys))
+            total += Int64(v?.totalFileAllocatedSize ?? v?.fileAllocatedSize ?? 0)
+        }
+        return total
+    }
 }
 
 /// `mo purge --dry-run`: one build artifact per line.

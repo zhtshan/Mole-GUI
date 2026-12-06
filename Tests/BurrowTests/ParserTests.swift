@@ -99,6 +99,21 @@ struct ParserTests {
         #expect(slim.bytes == 927_100_000)
     }
 
+    @MainActor @Test func trashRowGetsItsSize() throws {
+        let trash = FileManager.default.temporaryDirectory.appending(path: "burrow-trash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: trash) }
+        try FileManager.default.createDirectory(at: trash.appending(path: "folder"), withIntermediateDirectories: true)
+        try Data(count: 100_000).write(to: trash.appending(path: "folder/a.bin"))
+        try Data(count: 50_000).write(to: trash.appending(path: "b.bin"))
+        let report = SectionReport.parse("➤ User essentials\n  ○ Trash · would empty, 2 items\n").withTrashSize(trash)
+        let row = try #require(report.sections.first?.items.first)
+        #expect(row.detail == "would empty, 2 items")
+        #expect((row.bytes ?? 0) >= 150_000)
+        // Unreadable or missing: no size rather than zero.
+        let missing = SectionReport.parse("➤ User essentials\n  ○ Trash · would empty, 2 items\n").withTrashSize(trash.appending(path: "none"))
+        #expect(missing.sections.first?.items.first?.bytes == nil)
+    }
+
     @Test func terminalText() {
         #expect(TerminalText.visible("⠋ Scanning\r\u{1B}[2K✓ Done") == "✓ Done")
         #expect(MoleSession.completeUTF8Length(Data("ab".utf8) + Data([0xE2, 0x9C])) == 2)
