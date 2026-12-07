@@ -75,6 +75,7 @@ jobs:
           echo "version=$APP" >> "$GITHUB_OUTPUT"
 
       - name: Test
+        timeout-minutes: 20   # a hung test run once sat until the 6 h job limit
         run: swift test --skip SessionTests   # SessionTests run Mole on Steam, which a runner does not have
 
       - name: Import signing certificate
