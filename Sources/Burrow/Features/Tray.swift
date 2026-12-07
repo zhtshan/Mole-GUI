@@ -72,6 +72,7 @@ struct TrayView: View {
         .frame(width: 330)
         .background(Theme.background)
         .preferredColorScheme(.dark)
+        .background(FullScreenAuxiliary())
         .onAppear { monitor.acquire("tray") }
         .onDisappear { monitor.release("tray") }
     }
@@ -227,4 +228,18 @@ enum TrayIcon {
         image.accessibilityDescription = "Burrow"
         return image
     }()
+}
+
+/// Lets the menu bar card open over another app's full-screen Space: the panel SwiftUI makes for
+/// `.menuBarExtraStyle(.window)` lacks `.fullScreenAuxiliary`, and Burrow is a regular (Dock) app,
+/// so a click on the icon there showed nothing. Set when the card joins its panel, before it shows.
+private struct FullScreenAuxiliary: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.collectionBehavior.formUnion([.fullScreenAuxiliary, .canJoinAllSpaces])
+        }
+    }
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ nsView: Probe, context: Context) {}
 }
