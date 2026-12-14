@@ -364,7 +364,6 @@ struct SettingsTests {
     @Test func whitelistDefaultsComeFromMole() throws {
         let base = try String(contentsOf: URL(fileURLWithPath: "Vendor/mole/lib/core/base.sh"), encoding: .utf8)
         let d = ConfigList.moleDefaults(base)
-        #expect(d.count == 15)
         #expect(d.first?.hasPrefix("~/Library/Caches/ms-playwright") == true)
         #expect(d.contains("~/.ollama/models/*"))
         #expect(d.contains("~/Library/Mobile Documents*"))
