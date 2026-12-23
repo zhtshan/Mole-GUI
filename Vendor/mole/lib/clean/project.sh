@@ -1769,6 +1769,9 @@ scan_purge_targets() {
     rm -f "$target_output" "$tag_output" "$walk_output" "$processed_output" "$error_output" 2> /dev/null || true
     [[ -z "$verified_output" ]] || rm -f "$verified_output" "${verified_output}.probes" 2> /dev/null || true
 
+    # The candidate and verification files have one path per line.
+    [[ "$walk_path" != *$'\n'* ]] || return 0
+
     # Depths below are relative to the walk path; candidates keep the depths
     # they have relative to the configured root.
     local cachedir_tag_min_depth=$((min_depth + 1 - walk_offset))
@@ -1858,6 +1861,19 @@ scan_purge_targets() {
         rm -f "$target_output" "$tag_output" "$walk_output" "$processed_output" "$error_output" 2> /dev/null || true
     }
 
+    # Convert only whole fd records. A short read invalidates the scan.
+    purge_fd_result_lines() {
+        local LC_ALL=C record="" consumed=0 bytes
+        bytes=$("$STAT_BSD" -f %z "$walk_output") || return $?
+        while IFS= read -r -d '' record; do
+            [[ $SECONDS -lt $scan_deadline ]] || return 124
+            consumed=$((consumed + ${#record} + 1))
+            [[ "$record" != *$'\n'* ]] || continue
+            printf '%s\n' "$record" || return 1
+        done < "$walk_output"
+        [[ "$consumed" == "$bytes" ]]
+    }
+
     local use_find=true
 
     # Allow forcing find via MO_USE_FIND environment variable
@@ -1875,6 +1891,7 @@ scan_purge_targets() {
         pattern="($(printf '%s\n' "$_escaped_lines" | sed -e 's/^/^/' -e 's/$/$/' | paste -sd '|' -))"
         local fd_args=(
             "--absolute-path"
+            "--print0"
             "--show-errors"
             "--hidden"
             "--no-ignore"
@@ -1890,6 +1907,7 @@ scan_purge_targets() {
         )
         local fd_tag_args=(
             "--absolute-path"
+            "--print0"
             "--show-errors"
             "--hidden"
             "--no-ignore"
@@ -1917,14 +1935,20 @@ scan_purge_targets() {
             # Only fd diagnostics may determine scan completeness; timeout
             # wrapper tracing must not look like a filesystem error in debug mode.
             MO_DEBUG=0 run_with_timeout "$scan_stage_timeout" fd "${fd_args[@]}" "$pattern" "$walk_path" \
-                2> "$error_output" > "$target_output" || fd_status=$?
+                2> "$error_output" > "$walk_output" || fd_status=$?
+        fi
+        if [[ $fd_status -eq 0 ]]; then
+            purge_fd_result_lines > "$target_output" || fd_status=$?
         fi
         if [[ $fd_status -eq 0 ]]; then
             scan_stage_timeout=$(_mole_timeout_with_deadline "$scan_timeout" "$scan_deadline") || fd_status=$?
         fi
         if [[ $fd_status -eq 0 ]]; then
             MO_DEBUG=0 run_with_timeout "$scan_stage_timeout" fd "${fd_tag_args[@]}" "^${MOLE_CACHEDIR_TAG_NAME}$" "$walk_path" \
-                2>> "$error_output" > "$tag_output" || fd_status=$?
+                2>> "$error_output" > "$walk_output" || fd_status=$?
+        fi
+        if [[ $fd_status -eq 0 ]]; then
+            purge_fd_result_lines > "$tag_output" || fd_status=$?
         fi
         if [[ $fd_status -eq 0 && -s "$error_output" ]]; then
             fd_status=1
@@ -1991,6 +2015,7 @@ scan_purge_targets() {
             # longer listed (#1666).
             run_with_timeout "$scan_stage_timeout" "$_MOLE_PURGE_FIND" "$walk_path" -mindepth "$min_depth" -maxdepth "$cachedir_tag_max_depth" \
                 \( -type d \( "${prune_expr[@]}" \) \) -prune -o \
+                -path $'*\n*' -prune -o \
                 \( "${target_expr[@]}" \) -print -prune -o \
                 -type f -name "$MOLE_CACHEDIR_TAG_NAME" -print \
                 2> /dev/null > "$walk_output" || find_status=$?
@@ -3035,7 +3060,8 @@ confirm_purge_cleanup() {
 
 # Main cleanup function - scans and prompts user to select artifacts to clean.
 # Normal outcomes return zero; the command renders the outcome and maps incomplete
-# work to failure. Signals and deletion-phase timeouts stop the run immediately.
+# work to failure. A signal stops the run immediately; a timeout in the delete
+# loop ends only the artifact it hit.
 # PURGE_RUN_OUTCOME: completed, incomplete, no_candidates, cancelled, scan_failed.
 clean_project_artifacts() {
     if [[ ! -t 0 && "${MOLE_DRY_RUN:-0}" != "1" && "${MOLE_PURGE_YES:-0}" != "1" ]]; then
@@ -3326,7 +3352,7 @@ clean_project_artifacts() {
 
     # Collect all results and deduplicate once. This avoids an O(N²) shell loop
     # when overlapping search roots produce the same artifact many times.
-    local dedupe_output
+    local dedupe_output unit_results sorted_results="" merge_rc=0
     dedupe_output=$(mktemp_file "mole-purge-dedupe") || return 1
     # Candidates a completed discovery probe already found clean. The review
     # below walks only the rest: a repeat walk of every artifact tree was the
@@ -3369,7 +3395,12 @@ clean_project_artifacts() {
             scan_status=1
         fi
         if [[ $scan_status -eq 0 ]]; then
-            if cat "$scan_output" >> "$dedupe_output"; then
+            # A failed read can leave complete lines behind. An overlapping
+            # root could otherwise bind those lines as its own candidates.
+            if unit_results=$(cat "$scan_output"); then
+                if [[ -n "$unit_results" ]]; then
+                    printf '%s\n' "$unit_results" >> "$dedupe_output" || merge_rc=$?
+                fi
                 completed_scan_count=$((completed_scan_count + 1))
                 root_completed[scan_index]=true
                 if [[ -s "${scan_output}.verified" ]]; then
@@ -3379,6 +3410,10 @@ clean_project_artifacts() {
                     done < "${scan_output}.verified"
                 fi
             else
+                scan_status=$?
+                if mole_rc_signal "$scan_status"; then
+                    merge_rc=$scan_status
+                fi
                 scan_status=1
                 debug_log "Purge scan output unreadable: ${unit_paths[$unit_index]}"
             fi
@@ -3406,14 +3441,22 @@ clean_project_artifacts() {
             scan_statuses[scan_index]=0
         fi
     done
-    if [[ -s "$dedupe_output" ]]; then
-        while IFS= read -r item; do
-            [[ -n "$item" ]] && all_found_items+=("$item")
-        done < <(LC_COLLATE=C sort -u "$dedupe_output")
+    # Do not publish a sorted prefix before sort reports success.
+    if [[ $merge_rc -eq 0 && -s "$dedupe_output" ]]; then
+        sorted_results=$(LC_COLLATE=C sort -u "$dedupe_output") || merge_rc=$?
     fi
     rm -f "$dedupe_output"
-    # Restore caller traps after this function completes.
     _restore_purge_scan_traps
+    if [[ $merge_rc -ne 0 ]]; then
+        PURGE_RUN_OUTCOME="scan_failed"
+        # perform_purge must stop the monitor and close the operation log
+        # before returning the failure under errexit.
+        PURGE_SCAN_FAILURE_STATUS=$merge_rc
+        return 0
+    fi
+    while IFS= read -r item; do
+        [[ -n "$item" ]] && all_found_items+=("$item")
+    done <<< "$sorted_results"
     if [[ $failed_scan_count -gt 0 ]]; then
         PURGE_RUN_OUTCOME="incomplete"
         local root_text="root"
@@ -3655,6 +3698,8 @@ clean_project_artifacts() {
         fi
         register_temp_file "$activity_temp"
         _activity_tmpfiles+=("$activity_temp")
+        # Scratch creation can finish after the owner receives cancellation.
+        [[ $_activity_interrupt_status -ge 128 ]] && break
         (
             _PURGE_ACTIVITY_STATE="uncertain"
             _PURGE_ACTIVITY_MTIME=""
@@ -3801,6 +3846,8 @@ clean_project_artifacts() {
         _stmp=$(mktemp)
         register_temp_file "$_stmp"
         _size_tmpfiles+=("$_stmp")
+        # Scratch creation can finish after the owner receives cancellation.
+        [[ $_size_interrupt_status -ge 128 ]] && break
         if [[ $SECONDS -ge $_size_deadline ]]; then
             printf 'TIMEOUT\n' > "$_stmp"
             continue
@@ -3822,10 +3869,12 @@ clean_project_artifacts() {
     _restore_purge_size_traps
 
     if [[ $_size_interrupt_status -ge 128 ]]; then
+        _cleanup_purge_size_workers
         local interrupted_size_temp
         for interrupted_size_temp in "${_size_tmpfiles[@]+"${_size_tmpfiles[@]}"}"; do
             rm -f "$interrupted_size_temp" 2> /dev/null || true # SAFE: exact scratch file created by mktemp above
         done
+        PURGE_RUN_OUTCOME="cancelled"
         if [[ -t 1 ]]; then
             stop_inline_spinner
         fi
@@ -4274,10 +4323,15 @@ clean_project_artifacts() {
         fi
         local activity_status=0
         purge_target_activity_still_safe "$item_path" "${item_activity_states[idx]:-uncertain}" || activity_status=$?
-        if mole_rc_timeout_or_signal "$activity_status"; then
+        if [[ $activity_status -ge 128 ]]; then
             PURGE_RUN_OUTCOME="cancelled"
             echo "$cleaned_count" > "$stats_dir/purge_count"
             return "$activity_status"
+        fi
+        # A timeout is not an interrupt: keep this artifact, go on with the rest.
+        if mole_rc_timeout "$activity_status"; then
+            echo -e "${YELLOW}${ICON_WARNING}${NC} Skipped $display_item_path (activity check timed out; re-run mo purge to review it again)"
+            continue
         fi
         if [[ $activity_status -ne 0 ]]; then
             echo -e "${YELLOW}${ICON_WARNING}${NC} Skipped $display_item_path (activity changed after review)"
@@ -4301,6 +4355,7 @@ clean_project_artifacts() {
             local _MOLE_PURGE_FINAL_EXPECTED_PARENT_ID="$expected_parent_id"
             local _MOLE_PURGE_FINAL_EXPECTED_TARGET_ID="$expected_target_id"
             local _MOLE_SAFE_REMOVE_FINAL_GUARD="_mole_purge_final_remove_guard"
+            local removal_timeouts_before="${MOLE_CLEAN_REMOVAL_TIMEOUTS:-0}"
             if safe_remove "$item_path" true "$size_kb" "" \
                 "$expected_parent" "$expected_parent_id" "$expected_target_id"; then
                 if [[ "$dry_run_mode" == "1" || ! -e "$item_path" ]]; then
@@ -4315,15 +4370,19 @@ clean_project_artifacts() {
                 fi
             else
                 local removal_status=$?
-                if mole_rc_timeout_or_signal "$removal_status"; then
+                if [[ -t 1 ]]; then
+                    stop_inline_spinner
+                fi
+                if [[ $removal_status -ge 128 ]]; then
                     PURGE_RUN_OUTCOME="cancelled"
                     echo "$cleaned_count" > "$stats_dir/purge_count"
-                    if [[ -t 1 ]]; then
-                        stop_inline_spinner
-                    fi
                     return "$removal_status"
                 fi
-                if [[ "${PURGE_PROTECTION_REASON:-}" == "in_use" ]]; then
+                # Only an rm that ran out of time raises this counter; a final
+                # check that timed out removed nothing and is reported below.
+                if [[ ${MOLE_CLEAN_REMOVAL_TIMEOUTS:-0} -gt $removal_timeouts_before ]]; then
+                    echo -e "${YELLOW}${ICON_WARNING}${NC} Could not finish removing $display_item_path (stopped after ${MOLE_TIMEOUT_DISK_VERIFY_SEC}s, may be partly removed; delete the rest by hand)"
+                elif [[ "${PURGE_PROTECTION_REASON:-}" == "in_use" ]]; then
                     echo -e "${YELLOW}${ICON_WARNING}${NC} Skipped $display_item_path (in use; stop what has it open, then run mo purge again)"
                 elif [[ "${PURGE_PROTECTION_REASON:-}" == "launch_agent" ]]; then
                     echo -e "${YELLOW}${ICON_WARNING}${NC} Skipped $display_item_path (referenced by a LaunchAgent; unload or update the plist, then run mo purge again)"

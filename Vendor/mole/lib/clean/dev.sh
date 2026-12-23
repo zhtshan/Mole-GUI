@@ -187,6 +187,11 @@ clean_tool_cache() {
     return 0
 }
 
+corepack_process_state() {
+    # Node can run Corepack through a package manager shim outside PATH.
+    mole_pgrep_any -x corepack -f '(^|[[:space:]]|/)(corepack|pnpm|pnpx|yarn|yarnpkg)([.]c?js)?([[:space:]]|$)'
+}
+
 clean_corepack_cache() {
     local default_corepack_home="$HOME/.cache/node/corepack"
     local corepack_home="$default_corepack_home"
@@ -219,7 +224,7 @@ clean_corepack_cache() {
                 return 0
             fi
         fi
-        safe_clean "$corepack_home"/* "Corepack cache"
+        _dev_safe_clean_owner_absent_cache corepack_process_state "Corepack" "$corepack_home"/* "Corepack cache"
     fi
 }
 
@@ -472,28 +477,29 @@ clean_conda_metadata_caches() {
         return 0
     fi
 
-    if command -v conda > /dev/null 2>&1 && run_with_timeout "$MOLE_TIMEOUT_QUICK_DETECT_SEC" conda --version > /dev/null 2>&1; then
-        # Conda also cleans custom pkgs_dirs. Validate the complete owner
-        # snapshot before authorizing a command that can touch all of them.
+    if command -v conda > /dev/null 2>&1; then
+        # Conda also cleans custom pkgs_dirs. Query `conda info --json` once to
+        # verify the binary and validate the complete owner snapshot together.
         local conda_info="" info_rc=0 roots_text="" root=""
         conda_info=$(run_with_timeout "$MOLE_TIMEOUT_QUICK_DETECT_SEC" conda info --json 2> /dev/null) || info_rc=$?
         mole_rc_signal "$info_rc" && return "$info_rc"
-        [[ $info_rc -eq 0 ]] || return 0
-        roots_text=$(_owner_json_path_list "$conda_info" pkgs_dirs) || return 0
-        conda_pkg_roots=()
-        while IFS= read -r root; do
-            conda_pkg_roots+=("$root")
-        done <<< "$roots_text"
-        conda_cache_whitelisted "${conda_pkg_roots[@]}" && return 0
-        for root in "${conda_pkg_roots[@]}"; do
-            local root_rc=0
-            owner_cache_root_is_safe "$root" || root_rc=$?
-            mole_rc_signal "$root_rc" && return "$root_rc"
-            [[ $root_rc -eq 0 ]] || return 0
-        done
-        clean_tool_cache "conda index/tarball/log caches" "${conda_pkg_roots[0]}" \
-            run_with_timeout "$MOLE_TIMEOUT_DISK_VERIFY_SEC" conda clean --yes --index-cache --tarballs --logfiles || return $?
-        return 0
+        if [[ $info_rc -eq 0 ]]; then
+            roots_text=$(_owner_json_path_list "$conda_info" pkgs_dirs) || return 0
+            conda_pkg_roots=()
+            while IFS= read -r root; do
+                conda_pkg_roots+=("$root")
+            done <<< "$roots_text"
+            conda_cache_whitelisted "${conda_pkg_roots[@]}" && return 0
+            for root in "${conda_pkg_roots[@]}"; do
+                local root_rc=0
+                owner_cache_root_is_safe "$root" || root_rc=$?
+                mole_rc_signal "$root_rc" && return "$root_rc"
+                [[ $root_rc -eq 0 ]] || return 0
+            done
+            clean_tool_cache "conda index/tarball/log caches" "${conda_pkg_roots[0]}" \
+                run_with_timeout "$MOLE_TIMEOUT_DISK_VERIFY_SEC" conda clean --yes --index-cache --tarballs --logfiles || return $?
+            return 0
+        fi
     fi
 
     local root
@@ -659,9 +665,21 @@ list_installed_pnpm_binaries() {
 
     local home_dir home_bin
     local -a seen_bins=("$bin")
+    local -a pnpm_homes=()
     for home_dir in "${PNPM_HOME:-}" "$HOME/Library/pnpm"; do
         [[ -n "$home_dir" ]] || continue
-        home_bin="${home_dir%/}/pnpm"
+        home_dir="${home_dir%/}"
+        [[ -n "$home_dir" ]] || continue
+        local seen_home home_already=false
+        if [[ ${#pnpm_homes[@]} -gt 0 ]]; then
+            for seen_home in "${pnpm_homes[@]}"; do
+                [[ "$seen_home" != "$home_dir" ]] || home_already=true
+            done
+        fi
+        [[ "$home_already" == false ]] || continue
+        pnpm_homes+=("$home_dir")
+
+        home_bin="$home_dir/pnpm"
         [[ -f "$home_bin" && -x "$home_bin" ]] || continue
         local seen_bin already=false
         for seen_bin in "${seen_bins[@]}"; do
@@ -681,6 +699,34 @@ list_installed_pnpm_binaries() {
                 printf '%s\n' "$version_dir/pnpm"
             fi
         done
+    fi
+
+    # pnpm 11+ caches packageManager-pinned pnpm binaries under
+    # <PNPM_HOME>/package-manager-store/v*/links/@pnpm/exe/<ver>/<hash>/bin/pnpm.
+    # Sort newest semver first so dedupe by store path hits the latest patch first.
+    local -a pms_entries=()
+    local pms_bin ver_dir ver
+    for home_dir in "${pnpm_homes[@]}"; do
+        [[ -d "$home_dir/package-manager-store" ]] || continue
+        for pms_bin in "$home_dir/package-manager-store"/v*/links/@pnpm/exe/*/*/bin/pnpm; do
+            [[ -f "$pms_bin" && -x "$pms_bin" ]] || continue
+            local seen_bin pms_already=false
+            for seen_bin in "${seen_bins[@]}"; do
+                [[ "$seen_bin" != "$pms_bin" ]] || pms_already=true
+            done
+            [[ "$pms_already" == false ]] || continue
+            seen_bins+=("$pms_bin")
+            ver_dir="${pms_bin%/*/*/*}"
+            ver="${ver_dir##*/}"
+            pms_entries+=("${ver}"$'\t'"${pms_bin}")
+        done
+    done
+    if [[ ${#pms_entries[@]} -gt 0 ]]; then
+        local _sorted_line
+        while IFS= read -r _sorted_line; do
+            [[ -n "$_sorted_line" ]] || continue
+            printf '%s\n' "${_sorted_line#*$'\t'}"
+        done < <(printf '%s\n' "${pms_entries[@]}" | LC_ALL=C sort -t . -k1,1nr -k2,2nr -k3,3nr)
     fi
 }
 
@@ -1113,8 +1159,8 @@ clean_clang_module_cache() {
 
 # Python/pip ecosystem caches.
 clean_dev_python() {
-    # Check pip3 is functional (not just macOS stub that triggers CLT install dialog)
-    if command -v pip3 > /dev/null 2>&1 && run_with_timeout "$MOLE_TIMEOUT_QUICK_DETECT_SEC" pip3 --version > /dev/null 2>&1; then
+    # Check pip3 is functional and resolve its cache dir in a single Python launch
+    if command -v pip3 > /dev/null 2>&1; then
         local pip_cache_path pip_cache_rc=0
         pip_cache_path=$(run_with_timeout "$MOLE_TIMEOUT_QUICK_DETECT_SEC" pip3 cache dir 2> /dev/null) || pip_cache_rc=$?
         mole_rc_signal "$pip_cache_rc" && return "$pip_cache_rc"
@@ -1461,6 +1507,10 @@ get_mise_cache_path() {
     echo "$HOME/Library/Caches/mise"
 }
 
+mise_process_state() {
+    mole_pgrep_any -x mise
+}
+
 clean_dev_mise() {
     local mise_cache_path mise_cache_rc=0
     mise_cache_path=$(get_mise_cache_path) || mise_cache_rc=$?
@@ -1482,7 +1532,7 @@ clean_dev_mise() {
         return 0
     fi
 
-    safe_clean "$mise_cache_path"/* "mise cache"
+    _dev_safe_clean_owner_absent_cache mise_process_state "mise" "$mise_cache_path"/* "mise cache"
 }
 
 # Validate an environment- or tool-supplied cache/home root before using it.
@@ -3458,6 +3508,21 @@ check_orphaned_simulator_runtimes() {
     # only absence of evidence.
     [[ "$device_json" == *'"devices"'* ]] || return 0
 
+    local combined_device_json="$device_json"
+    local previews_set="${HOME:+${HOME%/}/Library/Developer/Xcode/UserData/Previews/Simulator Devices}"
+    if [[ -n "$previews_set" && -d "$previews_set" && ! -L "$previews_set" ]]; then
+        local previews_device_json=""
+        probe_status=0
+        previews_device_json=$(_run_simctl "$MOLE_TIMEOUT_PKG_LIST_SEC" --set "$previews_set" list devices -j 2> /dev/null) || probe_status=$?
+        if [[ $probe_status -ne 0 ]]; then
+            [[ $probe_status -ge 128 ]] && return "$probe_status"
+            debug_log "Orphaned runtime review skipped: Previews device probe failed (exit=$probe_status)"
+            return 0
+        fi
+        [[ "$previews_device_json" == *'"devices"'* ]] || return 0
+        combined_device_json+=$'\n'"$previews_device_json"
+    fi
+
     local id platform version build size_bytes size_note build_note command_hint
     # Rows print below the caller's spinner line, so clear it first.
     stop_section_spinner
@@ -3471,9 +3536,9 @@ check_orphaned_simulator_runtimes() {
         else
             printf -v command_hint 'xcrun simctl runtime delete %q' "$id"
         fi
-        printf '  %s%s%s Orphaned simulator runtime · %s %s%s%s · no devices · remove with %s%s%s\n' "$GRAY" "$ICON_REVIEW" "$NC" "$platform" "$version" "$build_note" "$size_note" "$GRAY" "$command_hint" "$NC"
+        printf '  %s%s%s Orphaned simulator runtime · %s %s%s%s · no devices in default set · remove with %s%s%s\n' "$GRAY" "$ICON_REVIEW" "$NC" "$platform" "$version" "$build_note" "$size_note" "$GRAY" "$command_hint" "$NC"
         note_activity
-    done < <(_simctl_orphan_runtime_rows "$device_json" "$runtime_json")
+    done < <(_simctl_orphan_runtime_rows "$combined_device_json" "$runtime_json")
     return 0
 }
 
@@ -4151,20 +4216,28 @@ _resolve_versioned_agent_active_path() {
     [[ -e "$active_symlink" ]] || return 2
 
     local target
-    target=$(readlink "$active_symlink" 2> /dev/null || true)
+    # Command substitution strips trailing newlines. Keep a sentinel until
+    # after capture so a sibling with a shorter name cannot take the pin.
+    target=$(/usr/bin/readlink -n -- "$active_symlink" 2> /dev/null && printf x) || return 2
+    target="${target%x}"
     [[ -n "$target" ]] || return 2
     case "$target" in
         /*) ;;
-        *) target="$(dirname "$active_symlink")/$target" ;;
+        *)
+            local launcher_dir="${active_symlink%/*}"
+            [[ "$launcher_dir" != "$active_symlink" ]] || launcher_dir=.
+            target="$launcher_dir/$target"
+            ;;
     esac
 
     # Resolve dot segments and symlinked parent directories before comparing.
     # Launchers commonly use ../../relative targets, and a lexical comparison
     # would fail to pin the active version.
     local target_parent target_name
-    target_parent=$(dirname "$target")
-    target_name=$(basename "$target")
-    target_parent=$(cd "$target_parent" 2> /dev/null && pwd -P) || return 2
+    target_parent="${target%/*}"
+    target_name="${target##*/}"
+    target_parent=$(CDPATH='' cd -P -- "${target_parent:-/}" 2> /dev/null && printf '%sx' "$PWD") || return 2
+    target_parent="${target_parent%x}"
     target="$target_parent/$target_name"
 
     local scan_deadline=""
@@ -4188,11 +4261,13 @@ _resolve_versioned_agent_active_path() {
     local found_active=false
     while IFS= read -r -d '' entry; do
         if [[ -d "$entry" ]]; then
-            entry_resolved=$(cd "$entry" 2> /dev/null && pwd -P) || continue
+            entry_resolved=$(CDPATH='' cd -P -- "$entry" 2> /dev/null && printf '%sx' "$PWD") || continue
+            entry_resolved="${entry_resolved%x}"
         else
-            entry_parent=$(dirname "$entry")
-            entry_name=$(basename "$entry")
-            entry_parent=$(cd "$entry_parent" 2> /dev/null && pwd -P) || continue
+            entry_parent="${entry%/*}"
+            entry_name="${entry##*/}"
+            entry_parent=$(CDPATH='' cd -P -- "$entry_parent" 2> /dev/null && printf '%sx' "$PWD") || continue
+            entry_parent="${entry_parent%x}"
             entry_resolved="$entry_parent/$entry_name"
         fi
         case "$target/" in

@@ -305,6 +305,59 @@ _user_cache_holds_socket() {
     return 0
 }
 
+# Batch-scan candidate user cache directories for shallow UNIX sockets in a single
+# find invocation so clean_user_essentials does not fork run_with_timeout + find
+# once per folder during batch filtering. Sets _MOLE_USER_CACHE_SOCKET_BATCH_READY
+# and _MOLE_USER_CACHE_SOCKET_MATCHES in the caller scope. On timeout or find
+# failure, leaves batch-ready false so _user_cache_delete_guard falls back to
+# per-directory probing; signals propagate immediately.
+_user_cache_batch_scan_sockets() {
+    _MOLE_USER_CACHE_SOCKET_BATCH_READY=false
+    _MOLE_USER_CACHE_SOCKET_MATCHES=$'\n'
+    local -a dir_targets=()
+    local candidate
+    for candidate in "$@"; do
+        if [[ -S "$candidate" ]]; then
+            _MOLE_USER_CACHE_SOCKET_MATCHES+="${candidate}"$'\n'
+        elif [[ -d "$candidate" && ! -L "$candidate" ]]; then
+            dir_targets+=("$candidate")
+        fi
+    done
+
+    if [[ ${#dir_targets[@]} -eq 0 ]]; then
+        _MOLE_USER_CACHE_SOCKET_BATCH_READY=true
+        return 0
+    fi
+
+    local sock_output="" find_rc=0
+    sock_output=$(run_with_timeout "${MOLE_TIMEOUT_MEDIUM_PROBE_SEC:-2}" \
+        "$FIND_BSD" "${dir_targets[@]}" -maxdepth 2 -type s -print 2> /dev/null) || find_rc=$?
+    if mole_rc_signal "$find_rc"; then
+        return "$find_rc"
+    fi
+    [[ $find_rc -eq 0 ]] || return 0
+
+    if [[ -n "$sock_output" ]]; then
+        local sock_path dir_target
+        while IFS= read -r sock_path; do
+            [[ -n "$sock_path" ]] || continue
+            for dir_target in "${dir_targets[@]}"; do
+                case "$sock_path" in
+                    "$dir_target" | "$dir_target"/*)
+                        if [[ "$_MOLE_USER_CACHE_SOCKET_MATCHES" != *$'\n'"$dir_target"$'\n'* ]]; then
+                            _MOLE_USER_CACHE_SOCKET_MATCHES+="${dir_target}"$'\n'
+                        fi
+                        break
+                        ;;
+                esac
+            done
+        done <<< "$sock_output"
+    fi
+
+    _MOLE_USER_CACHE_SOCKET_BATCH_READY=true
+    return 0
+}
+
 # Final-sink callback for User app cache removals: keep Deno/tool-home guards
 # and recheck shallow sockets after sizing before safe_remove unlinks.
 _user_cache_final_guard() {
@@ -327,13 +380,20 @@ _user_cache_delete_guard() {
     local candidate="${1:-}"
     _MOLE_SAFE_CLEAN_SKIP_PATH=""
     _user_cache_deno_delete_guard "$candidate" || return $?
-    local sock_rc=0
-    _user_cache_holds_socket "$candidate" || sock_rc=$?
-    if [[ $sock_rc -eq 0 ]]; then
-        _MOLE_SAFE_CLEAN_SKIP_PATH="$candidate"
-        return 1
-    elif mole_rc_signal "$sock_rc"; then
-        return "$sock_rc"
+    if [[ "${_MOLE_USER_CACHE_SOCKET_BATCH_READY:-false}" == "true" ]]; then
+        if [[ -S "$candidate" || "${_MOLE_USER_CACHE_SOCKET_MATCHES:-}" == *$'\n'"$candidate"$'\n'* ]]; then
+            _MOLE_SAFE_CLEAN_SKIP_PATH="$candidate"
+            return 1
+        fi
+    else
+        local sock_rc=0
+        _user_cache_holds_socket "$candidate" || sock_rc=$?
+        if [[ $sock_rc -eq 0 ]]; then
+            _MOLE_SAFE_CLEAN_SKIP_PATH="$candidate"
+            return 1
+        elif mole_rc_signal "$sock_rc"; then
+            return "$sock_rc"
+        fi
     fi
     _user_cache_root_held_by_singleton "$candidate" || return 0
     _MOLE_SAFE_CLEAN_SKIP_PATH="$candidate"
@@ -420,6 +480,10 @@ clean_user_essentials() {
     fi
     local -a user_cache_targets=()
     local user_cache_target
+    local caches_physical_root=""
+    if [[ -d "$HOME/Library/Caches" ]]; then
+        caches_physical_root=$(cd -P "$HOME/Library/Caches" 2> /dev/null && pwd -P) || caches_physical_root=""
+    fi
     if [[ "$deno_cache_root_valid" == "true" ]]; then
         for user_cache_target in "$HOME/Library/Caches"/*; do
             [[ -e "$user_cache_target" || -L "$user_cache_target" ]] || continue
@@ -436,8 +500,10 @@ clean_user_essentials() {
             # `brew cleanup` for downloads, like Mole Mac's downloads-only row.
             case "${user_cache_target##*/}" in
                 # The Browsers row owns Ardia's Chromium caches. Keep its Sparkle state.
+                # It owns Dew's caches, one of which holds an Accounts folder.
                 # TypeScript's typings cache is owned by clean_dev_frontend with editor guards.
-                Google | mbx | Homebrew | com.ardia.browser | typescript | TypeScript) continue ;;
+                # mise's is owned by clean_dev_mise: its own command, or a running-owner check.
+                Google | mbx | mise | Homebrew | com.ardia.browser | Dew | com.dewbrowser.macos | typescript | TypeScript) continue ;;
             esac
             # Another Chromium browser keeps its live cache in a plain folder
             # here the way Chrome does under Google; leave it while that
@@ -450,9 +516,13 @@ clean_user_essentials() {
                 "$user_cache_target" | "$user_cache_target"/*) continue ;;
             esac
             local user_cache_physical_target=""
-            if [[ -d "$user_cache_target" ]]; then
-                user_cache_physical_target=$(cd -P "$user_cache_target" 2> /dev/null && pwd -P) ||
-                    user_cache_physical_target=""
+            if [[ -L "$user_cache_target" || -z "$caches_physical_root" ]]; then
+                if [[ -d "$user_cache_target" ]]; then
+                    user_cache_physical_target=$(cd -P "$user_cache_target" 2> /dev/null && pwd -P) ||
+                        user_cache_physical_target=""
+                fi
+            elif [[ -d "$user_cache_target" ]]; then
+                user_cache_physical_target="${caches_physical_root%/}/${user_cache_target##*/}"
             fi
             if _user_cache_overlaps_relocated_tool_home "$user_cache_target" "$user_cache_physical_target"; then
                 debug_log "User app cache: kept ${user_cache_target##*/}, holds relocated Rust tool home"
@@ -467,6 +537,14 @@ clean_user_essentials() {
         done
     fi
     if [[ ${#user_cache_targets[@]} -gt 0 ]]; then
+        local _MOLE_USER_CACHE_SOCKET_BATCH_READY=false
+        local _MOLE_USER_CACHE_SOCKET_MATCHES=$'\n'
+        local batch_sock_rc=0
+        _user_cache_batch_scan_sockets "${user_cache_targets[@]}" || batch_sock_rc=$?
+        if mole_rc_signal "$batch_sock_rc"; then
+            stop_section_spinner
+            return "$batch_sock_rc"
+        fi
         local user_cache_rc=0
         # Ask twice on purpose: safe_clean_guarded filters the batch, and the
         # sink guard re-asks after every other check, immediately before rm,
@@ -954,6 +1032,19 @@ is_brave_browser_running() {
 
 is_chromium_running() {
     mole_pgrep_any -x "Chromium"
+}
+
+is_helium_browser_running() {
+    mole_pgrep_any -x "Helium"
+}
+
+# Dew's Chromium helpers run from inside the app bundle.
+is_dew_browser_running() {
+    mole_pgrep_any -x "Dew" -f '/Dew[.]app/'
+}
+
+_helium_service_worker_delete_guard_allows() {
+    mole_clean_process_guard is_helium_browser_running "Helium started"
 }
 
 _firefox_process_state() {
@@ -1456,7 +1547,8 @@ clean_app_caches() {
     # Do not clean ~/Library/Autosave Information by default: it can contain
     # recoverable user documents, not only disposable cache data.
     safe_clean ~/Library/IdentityCaches/* "Identity caches" || true
-    safe_clean ~/Library/Suggestions/* "Siri suggestions cache" || true
+    # Do not clean ~/Library/Suggestions: Siri Suggestions and Visual Intelligence
+    # keep active state here that macOS does not always rebuild cleanly (#2504).
     # Do not clean ~/Library/Calendars/Calendar Cache*: CalendarAgent keeps this
     # SQLite index open in the background. Deleting it while the daemon is
     # running can crash Calendar.app until logout/login (#1508). Apple treats
@@ -1473,8 +1565,9 @@ clean_app_caches() {
 
     # Sandboxed app caches
     _clean_wallpaper_renders || return $?
-    safe_clean ~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/* "Media analysis cache"
-    safe_clean ~/Library/Containers/com.apple.mediaanalysisd/Data/tmp/* "Media analysis temp files"
+    # Do not clean com.apple.mediaanalysisd (Data/Library/Caches or Data/tmp):
+    # wiping its temp/index state breaks macOS Visual Intelligence / Siri screen
+    # shortcut ("OCR models not yet compiled") until Siri is reset or macOS updates (#2504).
     safe_clean ~/Library/Containers/com.apple.AppStore/Data/Library/Caches/* "App Store cache"
     safe_clean ~/Library/Containers/com.apple.configurator.xpc.InternetService/Data/tmp/* "Apple Configurator temp files"
     safe_clean ~/Library/Containers/com.apple.wallpaper.extension.aerials/Data/tmp/* "Wallpaper aerials temp files"
@@ -2360,6 +2453,37 @@ _clean_ardia_browser_caches() {
     [[ $rc -le 1 ]] || return "$rc"
 }
 
+# Dew keeps its HTTP cache beside an Accounts folder whose contents are
+# unverified and may hold sign-in state, so that folder stays (#2652). Its
+# Sparkle cache waits for Dew too: the sweep's owner check cannot match
+# com.dewbrowser.macos to a process run from Dew.app.
+_clean_dew_browser_cache() {
+    local cache="$HOME/Library/Caches/Dew"
+    local updater="$HOME/Library/Caches/com.dewbrowser.macos"
+
+    local item
+    local -a targets=()
+    if [[ ! -L "$cache" ]]; then
+        for item in "$cache"/*; do
+            case "${item##*/}" in
+                [Aa][Cc][Cc][Oo][Uu][Nn][Tt][Ss]) continue ;;
+            esac
+            [[ -e "$item" ]] || continue
+            targets+=("$item")
+        done
+    fi
+    # Whole, as the sweep takes it: the Sparkle folder inside is protected alone.
+    [[ -d "$updater" && ! -L "$updater" ]] && targets+=("$updater")
+    [[ ${#targets[@]} -gt 0 ]] || return 0
+    mole_cleanup_targets_exist "${targets[@]}" || return 0
+    if mole_clean_process_guard is_dew_browser_running "Dew started"; then
+        _user_safe_clean_process_guarded is_dew_browser_running "Dew" "Dew cache" \
+            "${targets[@]}" "Dew cache" || true
+    else
+        mole_report_guard_stop "Dew cache" mole_defer_cleanup_family "Dew"
+    fi
+}
+
 # Browser caches (Safari/Chrome/Edge/Firefox).
 clean_browsers() {
     # Refusal reason for the browser process guards below.
@@ -2429,6 +2553,7 @@ clean_browsers() {
     fi
     safe_clean ~/Library/Caches/com.microsoft.edgemac/* "Edge cache"
     _clean_ardia_browser_caches || return $?
+    _clean_dew_browser_cache
     # Arc Browser.
     if [[ -d ~/Library/Application\ Support/Arc ]]; then
         safe_clean ~/Library/Caches/company.thebrowser.Browser/* "Arc cache"
@@ -2533,14 +2658,31 @@ clean_browsers() {
     fi
     # Helium Browser.
     if [[ -d ~/Library/Application\ Support/net.imput.helium ]]; then
-        safe_clean ~/Library/Caches/net.imput.helium/* "Helium cache"
-        safe_clean ~/Library/Application\ Support/net.imput.helium/*/GPUCache/* "Helium GPU cache"
-        safe_clean ~/Library/Application\ Support/net.imput.helium/component_crx_cache/* "Helium component cache"
-        safe_clean ~/Library/Application\ Support/net.imput.helium/extensions_crx_cache/* "Helium extensions cache"
-        safe_clean ~/Library/Application\ Support/net.imput.helium/GrShaderCache/* "Helium shader cache"
-        safe_clean ~/Library/Application\ Support/net.imput.helium/GraphiteDawnCache/* "Helium Dawn cache"
-        safe_clean ~/Library/Application\ Support/net.imput.helium/ShaderCache/* "Helium shader cache"
-        safe_clean ~/Library/Application\ Support/net.imput.helium/*/Application\ Cache/* "Helium app cache"
+        if mole_cleanup_targets_exist "$HOME/Library/Caches/net.imput.helium"/*; then
+            if mole_clean_process_guard is_helium_browser_running "Helium started"; then
+                _user_safe_clean_process_guarded is_helium_browser_running "Helium" "Helium cache" \
+                    ~/Library/Caches/net.imput.helium/* "Helium cache" || true
+            else
+                mole_report_guard_stop "Helium cache" mole_defer_cleanup_family "Helium"
+            fi
+        fi
+        local _helium_profile
+        if mole_clean_process_guard is_helium_browser_running "Helium started"; then
+            safe_clean ~/Library/Application\ Support/net.imput.helium/*/GPUCache/* "Helium GPU cache"
+            safe_clean ~/Library/Application\ Support/net.imput.helium/component_crx_cache/* "Helium component cache"
+            safe_clean ~/Library/Application\ Support/net.imput.helium/extensions_crx_cache/* "Helium extensions cache"
+            safe_clean ~/Library/Application\ Support/net.imput.helium/GrShaderCache/* "Helium shader cache"
+            safe_clean ~/Library/Application\ Support/net.imput.helium/GraphiteDawnCache/* "Helium Dawn cache"
+            safe_clean ~/Library/Application\ Support/net.imput.helium/ShaderCache/* "Helium shader cache"
+            safe_clean ~/Library/Application\ Support/net.imput.helium/*/Application\ Cache/* "Helium app cache"
+            for _helium_profile in "$HOME/Library/Application Support/net.imput.helium"/*/; do
+                [[ -d "$_helium_profile" ]] || continue
+                clean_service_worker_cache "Helium" "${_helium_profile%/}/Service Worker/CacheStorage" \
+                    _helium_service_worker_delete_guard_allows
+            done
+        else
+            mole_report_guard_stop "Helium profile caches" debug_log "Helium is running, skipping Helium profile caches"
+        fi
     fi
     # Yandex Browser.
     if [[ -d ~/Library/Application\ Support/Yandex ]]; then
@@ -3790,14 +3932,14 @@ report_agent_worktree_candidates() {
         # The caller's "Scanning large files..." spinner is still running;
         # printing over it glues the row onto the spinner frame.
         stop_section_spinner
-        # The linked label no longer shows the path, so name whose they are:
-        # the project for <project>/.claude/worktrees, else the owning app.
+        # Name whose they are: the project for <project>/.claude/worktrees, else the owning app.
         local owner="${container%/*}"
         owner="${owner%/*}"
         owner="${owner##*/}"
         [[ "$container" == */.codex/worktrees ]] && owner="Codex"
         [[ "$container" == */.t3/worktrees ]] && owner="T3 Code"
-        mole_review_row "AI agent worktrees" "$container" "$(bytes_to_human "$((size_kb * 1024))")" "$owner"
+        mole_review_row "AI agent worktrees" "$container" "$(bytes_to_human "$((size_kb * 1024))")" "$owner" path
+        _MOLE_WORKTREE_ROW_SHOWN=true
         note_activity
         start_section_spinner "Scanning large files..."
     }
@@ -4111,6 +4253,7 @@ check_large_file_candidates() {
 _check_large_file_candidates_body() {
     local threshold_kb=$((1024 * 1024)) # 1GB
     local found_any=false
+    local found_path=false
     local size_rc=0
 
     _large_candidate_size_kb() {
@@ -4170,7 +4313,9 @@ _check_large_file_candidates_body() {
         local listing="" count=0
         case "$kind" in
             date)
-                _large_dir_newest_date "$path"
+                local newest_date=""
+                newest_date=$(_large_dir_newest_date "$path") || return 1
+                printf 'updated %s' "$newest_date"
                 ;;
             projects)
                 listing=$(_large_dir_children "$path" 1 '*') || return 1
@@ -4236,8 +4381,9 @@ _check_large_file_candidates_body() {
         local path="$3"
         local fact="${4:-}"
         stop_section_spinner
-        mole_review_row "$label" "$path" "$size_human" "$fact"
+        mole_review_row "$label" "$path" "$size_human" "$fact" path
         found_any=true
+        found_path=true
         start_section_spinner "Scanning large files..."
     }
 
@@ -4550,9 +4696,15 @@ _check_large_file_candidates_body() {
     fi
 
     _large_prefetch_worktree_wait
+    _MOLE_WORKTREE_ROW_SHOWN=false
     report_agent_worktree_candidates "$_lp_worktree_listing"
 
     stop_section_spinner
+
+    # The rows only say what is there, so close with the one way to look inside.
+    if [[ "$found_path" == "true" || "$_MOLE_WORKTREE_ROW_SHOWN" == "true" ]]; then
+        printf '  %s\n' "${GRAY}Kept for you to review · mo analyze <path>${NC}"
+    fi
 
     unset -f _report_large_unused_jetbrains_dirs _large_candidate_size_kb _large_dir_newest_date _report_large_review_dir _report_large_review_row _report_large_or_stop
 

@@ -163,7 +163,7 @@ source "$SCRIPT_DIR/lib/core/commands.sh"
 trap cleanup_temp_files EXIT INT TERM
 
 # Version and update helpers
-VERSION="1.77.0"
+VERSION="1.78.0"
 MOLE_TAGLINE="Deep clean and optimize your Mac."
 
 is_touchid_configured() {
@@ -221,15 +221,15 @@ show_main_menu() {
     local line=""
     printf '\r\033[2K\n'
 
-    while IFS= read -r line || [[ -n "$line" ]]; do
+    printf '%s\n' "$banner" | while IFS= read -r line || [[ -n "$line" ]]; do
         printf '\r\033[2K%s\n' "$line"
-    done <<< "$banner"
+    done
 
     if [[ -n "$update_message" ]]; then
         update_message="$(_main_menu_update_notice "$update_message")"
-        while IFS= read -r line || [[ -n "$line" ]]; do
+        printf '%s\n' "$update_message" | while IFS= read -r line || [[ -n "$line" ]]; do
             printf '\r\033[2K%s\n' "$line"
-        done <<< "$update_message"
+        done
     fi
 
     printf '\r\033[2K\n'

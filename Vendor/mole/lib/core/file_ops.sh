@@ -296,9 +296,14 @@ _mole_is_user_cache_sqlite_family_path() {
 # do: `brew fetch` writes `<sha>--<name>.incomplete` and holds it open for the
 # length of the transfer, and a blanket sweep of that directory deleted six
 # in-flight cask downloads out from under a running fetch (#1594).
+# electron-updater writes `temp-<name>` (or `<n>-temp-<name>` on retry) under
+# `~/Library/Caches/<app>-updater/pending/` and renames it on completion;
+# sweeping that directory mid-transfer lets POSIX writes finish on the unlinked
+# descriptor and then fails the final rename with ENOENT.
 _mole_is_incomplete_download_path() {
     local downloads_root="${HOME%/}/Downloads"
     local brew_downloads="${HOME%/}/Library/Caches/Homebrew/downloads"
+    local caches_root="${HOME%/}/Library/Caches"
     local path="$1"
     case "$path" in
         "$downloads_root"/*.download | "$downloads_root"/*.crdownload | "$downloads_root"/*.part)
@@ -307,8 +312,99 @@ _mole_is_incomplete_download_path() {
         "$brew_downloads"/*.incomplete)
             [[ "${path#"$brew_downloads"/}" != */* ]]
             ;;
+        "$caches_root"/*-updater/pending/*temp-*)
+            local rel="${path#"$caches_root"/}"
+            local cache_dir="${rel%%/*}"
+            local after_cache="${rel#*/}"
+            local file="${after_cache#pending/}"
+            [[ "$cache_dir" != "-updater" && "$after_cache" == pending/* && "$file" != */* ]] || return 1
+            [[ "$file" == temp-* || "$file" =~ ^[0-9]+-temp- ]]
+            ;;
         *) return 1 ;;
     esac
+}
+
+# Return 0 when path is a non-symlinked electron-updater cache root
+# (`~/Library/Caches/<app>-updater`) or its `pending/` subdirectory.
+_mole_is_electron_updater_cache_dir() {
+    local caches_root="${HOME%/}/Library/Caches"
+    local path="${1%/}"
+    case "$path" in
+        "$caches_root"/*-updater)
+            local name="${path#"$caches_root"/}"
+            [[ "$name" != "-updater" && "$name" != */* && -d "$path" && ! -L "$path" ]]
+            ;;
+        "$caches_root"/*-updater/pending)
+            local rel="${path#"$caches_root"/}"
+            local name="${rel%/pending}"
+            [[ "$name" != "-updater" && "$name" != */* && -d "$path" && ! -L "$path" ]]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+# Populate the caller's local cache_candidates without letting GLOBIGNORE
+# hide an active transfer or database. Restoring a nonempty GLOBIGNORE can
+# itself enable dotglob, so restore the options outside this variable scope.
+_mole_expand_cache_candidates() {
+    local GLOBIGNORE="" || return 2
+    shopt -u failglob
+    case "$1" in
+        updater) cache_candidates=("$2"/temp-* "$2"/*-temp-*) ;;
+        sqlite)
+            shopt -s dotglob
+            cache_candidates=("$2"/*)
+            ;;
+    esac
+}
+
+_mole_collect_cache_candidates() {
+    local had_dotglob=false had_failglob=false rc=0
+    if shopt -q dotglob; then had_dotglob=true; fi
+    if shopt -q failglob; then had_failglob=true; fi
+    _mole_expand_cache_candidates "$1" "$2" || rc=$?
+    if [[ "$had_dotglob" == true ]]; then shopt -s dotglob; else shopt -u dotglob; fi
+    if [[ "$had_failglob" == true ]]; then shopt -s failglob; fi
+    return "$rc"
+}
+
+# Check whether path is an in-use incomplete download file or an
+# electron-updater cache directory holding an active `pending/temp-*` transfer.
+# Returns: 0 = in use, 1 = idle or no partial download present, 2 = could not
+# tell, >=128 = signal.
+_mole_incomplete_download_open_state() {
+    local path="${1%/}"
+    if _mole_is_incomplete_download_path "$path"; then
+        _mole_paths_have_open_handle "$path"
+        return $?
+    fi
+
+    _mole_is_electron_updater_cache_dir "$path" || return 1
+
+    local pending_dir="$path"
+    case "$path" in
+        */pending) ;;
+        *) pending_dir="$path/pending" ;;
+    esac
+    [[ -d "$pending_dir" && ! -L "$pending_dir" ]] || return 1
+    [[ -r "$pending_dir" ]] || return 2
+
+    local -a cache_candidates=()
+    _mole_collect_cache_candidates updater "$pending_dir" || return $?
+
+    local -a partial_files=()
+    local candidate base
+    if [[ ${#cache_candidates[@]} -gt 0 ]]; then
+        for candidate in "${cache_candidates[@]}"; do
+            [[ -f "$candidate" && ! -L "$candidate" ]] || continue
+            base="${candidate##*/}"
+            [[ "$base" == temp-* || "$base" =~ ^[0-9]+-temp- ]] || continue
+            partial_files[${#partial_files[@]}]="$candidate"
+        done
+    fi
+
+    [[ ${#partial_files[@]} -gt 0 ]] || return 1
+    _mole_paths_have_open_handle "${partial_files[@]}"
 }
 
 _mole_user_cache_sqlite_main_path() {
@@ -336,10 +432,16 @@ _mole_sqlite_family_base_path() {
 # at it, which would make every slowly-measured cache report its owner as live.
 _MOLE_PROCESS_TABLE=""
 _MOLE_PROCESS_TABLE_STATE=""
+_MOLE_PROCESS_TABLE_LOWER=""
+_MOLE_PROCESS_TABLE_LOWER_SRC=""
+_MOLE_PROCESS_TABLE_LOWER_SET=false
 
 _mole_reset_process_snapshot() {
     _MOLE_PROCESS_TABLE=""
     _MOLE_PROCESS_TABLE_STATE=""
+    _MOLE_PROCESS_TABLE_LOWER=""
+    _MOLE_PROCESS_TABLE_LOWER_SRC=""
+    _MOLE_PROCESS_TABLE_LOWER_SET=false
     _MOLE_USER_CACHE_OWNER_STATE_CACHE=""
 }
 
@@ -482,18 +584,31 @@ _mole_user_cache_owner_process_state() {
         return 2
     fi
     local table="$_MOLE_PROCESS_TABLE"
+    if [[ "$_MOLE_PROCESS_TABLE_LOWER_SET" != true || "$_MOLE_PROCESS_TABLE_LOWER_SRC" != "$table" ]]; then
+        if [[ -n "$table" ]]; then
+            # A failed conversion is unknown, not an empty table with no owner.
+            _MOLE_PROCESS_TABLE_LOWER=$(LC_ALL=C tr '[:upper:]' '[:lower:]' <<< "$table") || return 2
+        else
+            _MOLE_PROCESS_TABLE_LOWER=""
+        fi
+        _MOLE_PROCESS_TABLE_LOWER_SRC="$table"
+        _MOLE_PROCESS_TABLE_LOWER_SET=true
+    fi
+    local lower_table="$_MOLE_PROCESS_TABLE_LOWER"
 
-    # Feed the table by here-string, never through a pipe. `grep -q` exits on
-    # its first match, and the printf still writing into that closed pipe takes
-    # SIGPIPE, which bash reports as "printf: write error: Broken pipe" on
-    # stderr; during `mo clean` that lands in the middle of the user's output.
+    local lower_owner=""
+    mole_ascii_lowercase lower_owner "$owner"
     local state=1
-    if LC_ALL=C grep -qiF -- "$owner" <<< "$table"; then
+    if [[ -n "$lower_owner" && "$lower_table" == *"$lower_owner"* ]]; then
         state=0
     fi
 
     local leaf="${owner##*.}"
+    local lower_leaf=""
     if [[ $state -eq 1 && -n "$leaf" && "$leaf" != "$owner" && ${#leaf} -ge 4 ]]; then
+        mole_ascii_lowercase lower_leaf "$leaf"
+    fi
+    if [[ $state -eq 1 && -n "$lower_leaf" && "$lower_table" == *"$lower_leaf"* ]]; then
         # "com" is in every reverse-DNS id and corroborates nothing.
         local -a corroborators=()
         local old_ifs="$IFS"
@@ -525,13 +640,16 @@ _mole_user_cache_owner_process_state() {
             # Two passes, so both tokens must land on the SAME line. Materialize
             # the first result instead of piping into a `grep -q`, for the same
             # broken-pipe reason as the substring check above.
-            local leaf_lines=""
+            # grep exits 1 for no match; anything above it is unknown, not idle.
+            local leaf_lines="" grep_rc=0
             leaf_lines=$(LC_ALL=C grep -iE -- \
-                "${boundary_open}${escaped_leaf}${boundary_close}" <<< "$table") || leaf_lines=""
+                "${boundary_open}${escaped_leaf}${boundary_close}" <<< "$table") || grep_rc=$?
+            [[ $grep_rc -le 1 ]] || return 2
             local corroborated_lines=""
             if [[ -n "$leaf_lines" ]]; then
                 corroborated_lines=$(LC_ALL=C grep -iE -- \
-                    "${boundary_open}(${alternation})${boundary_close}" <<< "$leaf_lines") || corroborated_lines=""
+                    "${boundary_open}(${alternation})${boundary_close}" <<< "$leaf_lines") || grep_rc=$?
+                [[ $grep_rc -le 1 ]] || return 2
             fi
             local line
             while IFS= read -r line; do
@@ -1049,38 +1167,16 @@ _mole_should_refuse_live_user_cache_path() {
             return 0
         fi
     elif [[ -d "$path" ]]; then
-        # A caller's GLOBIGNORE would silently hide database files from this
-        # glob, which reads as "no SQLite here" and unblocks the delete. Shadow
-        # it with an empty local: bash restores the caller's value AND its
-        # attributes on return, so no manual save, `declare -p` parsing, or
-        # export-state replay is needed. An empty GLOBIGNORE also turns off the
-        # dotglob that bash auto-enables for a non-empty one, so dotglob is set
-        # explicitly below and restored by hand (shopt state is not scoped).
-        # failglob off keeps an empty cache directory yielding a literal that
-        # the -f test drops. Both shopt flags are saved because cleanup helpers
-        # elsewhere in the tree set them without restoring. nullglob is left
-        # alone: either state reaches the same -f filter.
-        local GLOBIGNORE=""
         local candidate open_state family_base seen_base already_seen
-        local restore_dotglob=false
-        local restore_failglob=false
-        local -a sqlite_candidates=()
+        local -a cache_candidates=()
         local -a sqlite_family_bases=()
+        local glob_rc=0
+        _mole_collect_cache_candidates sqlite "$path" || glob_rc=$?
+        if mole_rc_timeout_or_signal "$glob_rc"; then return "$glob_rc"; fi
+        [[ $glob_rc -eq 0 ]] || return 0
 
-        if shopt -q dotglob; then
-            restore_dotglob=true
-        fi
-        if shopt -q failglob; then
-            restore_failglob=true
-        fi
-        shopt -s dotglob
-        shopt -u failglob
-        sqlite_candidates=("$path"/*)
-        if [[ "$restore_dotglob" != "true" ]]; then shopt -u dotglob; fi
-        if [[ "$restore_failglob" == "true" ]]; then shopt -s failglob; fi
-
-        if [[ ${#sqlite_candidates[@]} -gt 0 ]]; then
-            for candidate in "${sqlite_candidates[@]}"; do
+        if [[ ${#cache_candidates[@]} -gt 0 ]]; then
+            for candidate in "${cache_candidates[@]}"; do
                 [[ -f "$candidate" ]] || continue
                 _mole_is_user_cache_sqlite_family_path "$candidate" || continue
                 family_base=$(_mole_sqlite_family_base_path "$candidate")
@@ -1518,12 +1614,13 @@ validate_path_for_deletion() {
         fi
     fi
 
-    # Browser partial downloads are mutable user files, not ordinary caches.
-    # Recheck them here so safe_remove binds the open-handle evidence at the
-    # final deletion boundary instead of trusting an earlier cleanup scan.
-    if _mole_is_incomplete_download_path "$policy_path"; then
+    # Browser, Homebrew, and electron-updater partial downloads are mutable
+    # files, not ordinary caches. Recheck them here so safe_remove binds the
+    # open-handle evidence at the final deletion boundary instead of trusting
+    # an earlier cleanup scan.
+    if _mole_is_incomplete_download_path "$policy_path" || _mole_is_electron_updater_cache_dir "$policy_path"; then
         local download_open_state=0
-        _mole_paths_have_open_handle "$policy_path" || download_open_state=$?
+        _mole_incomplete_download_open_state "$policy_path" || download_open_state=$?
         if mole_rc_timeout_or_signal "$download_open_state"; then
             _mole_record_clean_cancellation "$download_open_state"
             return "$download_open_state"
@@ -1630,12 +1727,12 @@ _record_file_ops_dry_run_target() {
         fi
     fi
 
-    # A browser can reopen a partial download while the size probe runs. Keep
-    # dry-run eligibility aligned with the real final sink instead of listing a
-    # file that real cleanup would now refuse.
-    if _mole_is_incomplete_download_path "$path"; then
+    # A browser or updater can open a partial download while the size probe
+    # runs. Keep dry-run eligibility aligned with the real final sink instead
+    # of listing a target that real cleanup would now refuse.
+    if _mole_is_incomplete_download_path "$path" || _mole_is_electron_updater_cache_dir "$path"; then
         local download_open_state=0
-        _mole_paths_have_open_handle "$path" || download_open_state=$?
+        _mole_incomplete_download_open_state "$path" || download_open_state=$?
         if mole_rc_timeout_or_signal "$download_open_state"; then
             return "$download_open_state"
         fi
@@ -1959,16 +2056,16 @@ safe_remove() {
         exact_probe_target_id="$sqlite_target_id"
     fi
 
-    # Downloads are outside the user-cache owner guard above. Recheck the exact
-    # file after sizing so a browser that resumed the transfer cannot race the
-    # earlier validation into the unlink.
-    if _mole_is_incomplete_download_path "$path"; then
+    # Downloads and electron-updater caches are outside the reverse-DNS user
+    # cache owner guard above. Recheck after sizing so a transfer that started
+    # or resumed while du ran cannot race the earlier validation into unlink.
+    if _mole_is_incomplete_download_path "$path" || _mole_is_electron_updater_cache_dir "$path"; then
         _mole_snapshot_path_identity "$path" || return 1
         local download_parent="$_MOLE_PATH_SNAPSHOT_PARENT"
         local download_parent_id="$_MOLE_PATH_SNAPSHOT_PARENT_ID"
         local download_target_id="$_MOLE_PATH_SNAPSHOT_TARGET_ID"
         local download_open_state=0
-        _mole_paths_have_open_handle "$path" || download_open_state=$?
+        _mole_incomplete_download_open_state "$path" || download_open_state=$?
         if mole_rc_timeout_or_signal "$download_open_state"; then
             _mole_record_clean_cancellation "$download_open_state"
             return "$download_open_state"
@@ -3434,9 +3531,21 @@ _mole_move_path_to_user_trash() {
         run_with_timeout "$MOLE_TIMEOUT_DISK_VERIFY_SEC" \
             sudo -n /bin/chmod 700 "$stage_dir" 2> /dev/null || handoff_rc=$?
         if [[ $handoff_rc -eq 0 ]]; then
+            local payload_chown_rc=0
             run_with_timeout "$MOLE_TIMEOUT_DISK_VERIFY_SEC" \
                 sudo -n /usr/sbin/chown -Rhx "$owner_uid:$owner_gid" \
-                "$stage_path" 2> /dev/null || handoff_rc=$?
+                "$stage_path" 2> /dev/null || payload_chown_rc=$?
+            if [[ $payload_chown_rc -ne 0 ]]; then
+                if mole_rc_timeout_or_signal "$payload_chown_rc"; then
+                    handoff_rc=$payload_chown_rc
+                else
+                    # macOS 26/27 input method bundles under /Library/Input Methods can
+                    # return EPERM on recursive payload chown (#2505). Moving stage_path
+                    # into ~/.Trash only requires ownership of stage_dir itself, so fall
+                    # back to handing over stage_dir instead of stranding the bundle.
+                    debug_log "Recursive payload chown failed (rc=$payload_chown_rc); falling back to stage directory handoff: $stage_path"
+                fi
+            fi
         fi
         if [[ $handoff_rc -eq 0 ]]; then
             run_with_timeout "$MOLE_TIMEOUT_DISK_VERIFY_SEC" \

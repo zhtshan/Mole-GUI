@@ -129,20 +129,21 @@ _mole_lsof_stderr_has_error() {
 # ============================================================================
 # Icon Definitions
 # ============================================================================
-readonly ICON_CONFIRM="◎"
-readonly ICON_ADMIN="⚙"
-readonly ICON_SUCCESS="✓"
-readonly ICON_ERROR="☻"
-readonly ICON_WARNING="◎"
-readonly ICON_EMPTY="○"
-readonly ICON_SOLID="●"
-readonly ICON_LIST="•"
-readonly ICON_SUBLIST="↳"
-readonly ICON_ARROW="➤"
-readonly ICON_DRY_RUN="○"
-readonly ICON_REVIEW="⊙"
-readonly ICON_NAV_UP="↑"
-readonly ICON_NAV_DOWN="↓"
+# Write UTF-8 icons as bytes so Bash 3.2 can parse this file in EUC-JP.
+readonly ICON_CONFIRM=$'\342\227\216'
+readonly ICON_ADMIN=$'\342\232\231'
+readonly ICON_SUCCESS=$'\342\234\223'
+readonly ICON_ERROR=$'\342\230\273'
+readonly ICON_WARNING=$'\342\227\216'
+readonly ICON_EMPTY=$'\342\227\213'
+readonly ICON_SOLID=$'\342\227\217'
+readonly ICON_LIST=$'\342\200\242'
+readonly ICON_SUBLIST=$'\342\206\263'
+readonly ICON_ARROW=$'\342\236\244'
+readonly ICON_DRY_RUN=$'\342\227\213'
+readonly ICON_REVIEW=$'\342\212\231'
+readonly ICON_NAV_UP=$'\342\206\221'
+readonly ICON_NAV_DOWN=$'\342\206\223'
 
 # ============================================================================
 # LaunchServices Utility
@@ -1035,18 +1036,39 @@ get_optimal_parallel_jobs() {
     if [[ -z "${MOLE_CPU_CORES_CACHE:-}" ]]; then
         export MOLE_CPU_CORES_CACHE=$("$SYSCTL_CMD" -n hw.ncpu 2> /dev/null || echo 4)
     fi
+    if [[ -z "${MOLE_MEM_BYTES_CACHE:-}" ]]; then
+        export MOLE_MEM_BYTES_CACHE=$("$SYSCTL_CMD" -n hw.memsize 2> /dev/null || echo 0)
+    fi
+
     local cpu_cores="$MOLE_CPU_CORES_CACHE"
+    [[ "$cpu_cores" =~ ^[0-9]+$ && "$cpu_cores" -ge 1 ]] || cpu_cores=4
+
+    local max_jobs=8
+    local mem_bytes="$MOLE_MEM_BYTES_CACHE"
+    # Tighten parallelism on <= 8 GiB machines to avoid swap and page-cache thrashing.
+    if [[ "$mem_bytes" =~ ^[0-9]+$ && "$mem_bytes" -gt 0 && "$mem_bytes" -le 8589934592 ]]; then
+        max_jobs=4
+    fi
+
+    local jobs
     case "$operation_type" in
         scan | io)
-            echo $((cpu_cores * 2))
+            jobs=$((cpu_cores * 2))
             ;;
         compute)
-            echo "$cpu_cores"
+            jobs="$cpu_cores"
             ;;
         *)
-            echo $((cpu_cores + 2))
+            jobs=$((cpu_cores + 2))
             ;;
     esac
+
+    if ((jobs > max_jobs)); then
+        jobs=$max_jobs
+    elif ((jobs < 1)); then
+        jobs=1
+    fi
+    echo "$jobs"
 }
 
 # ============================================================================
@@ -1447,11 +1469,14 @@ format_path_link() {
 # One review row: "⊙ label · value · fact". On a terminal the label itself
 # links to the path, so the row needs no command or path field; plain output
 # has no links and keeps the path as the last field. path, value and fact
-# may each be empty.
+# may each be empty. A fifth argument of "path" shows the path on a terminal
+# too, for rows whose next step is to go to that folder.
 mole_review_row() {
-    local label="$1" path="${2:-}" value="${3:-}" fact="${4:-}"
+    local label="$1" path="${2:-}" value="${3:-}" fact="${4:-}" show_path="${5:-}"
     local shown="$label" tail=""
-    if [[ -n "$path" ]]; then
+    if [[ -n "$path" && "$show_path" == "path" ]]; then
+        tail=" · ${GRAY}$(format_path_link "$path" "$(mole_tilde_path "$path")")${NC}"
+    elif [[ -n "$path" ]]; then
         # Settle the check here: inside $(...) stdout is a pipe.
         if is_ansi_supported 2> /dev/null; then
             shown=$(format_path_link "$path" "$label")

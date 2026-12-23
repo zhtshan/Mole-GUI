@@ -95,7 +95,11 @@ prepare_clean_preview_file() {
         MOLE_TEMP_FILES+=("$CLEAN_PREVIEW_STAGING_FILE")
         EXPORT_LIST_FILE="$CLEAN_PREVIEW_STAGING_FILE"
     else
-        ensure_user_file "$EXPORT_LIST_FILE"
+        ensure_user_file "$EXPORT_LIST_FILE" 2> /dev/null
+        # Only the exported copy is optional. Keep the accounting ledger mandatory.
+        if [[ ! -f "$EXPORT_LIST_FILE" || ! -w "$EXPORT_LIST_FILE" ]]; then
+            EXPORT_LIST_FILE=/dev/null
+        fi
     fi
 
     CLEAN_PREVIEW_LEDGER_FILE=$(create_temp_file) || return 1
@@ -108,6 +112,7 @@ run_clean_preview_as_invoking_user() {
 }
 
 publish_clean_preview_file() {
+    [[ "$EXPORT_LIST_FILE" != /dev/null ]] || return 1
     [[ -n "$CLEAN_PREVIEW_STAGING_FILE" ]] || return 0
     [[ -f "$CLEAN_PREVIEW_STAGING_FILE" && ! -L "$CLEAN_PREVIEW_STAGING_FILE" && -O "$CLEAN_PREVIEW_STAGING_FILE" ]] || return 1
     [[ -n "${SUDO_USER:-}" && "${SUDO_USER:-}" != "root" ]] || return 1
@@ -316,6 +321,18 @@ record_dry_run_cleanup_target() {
             if mole_rc_timeout_or_signal "$sqlite_state"; then
                 _mole_record_clean_cancellation "$sqlite_state"
                 return "$sqlite_state"
+            fi
+        fi
+        if declare -F _mole_incomplete_download_open_state > /dev/null 2>&1 &&
+            { _mole_is_incomplete_download_path "$path" || _mole_is_electron_updater_cache_dir "$path"; }; then
+            local download_open_state=0
+            _mole_incomplete_download_open_state "$path" || download_open_state=$?
+            if [[ $download_open_state -eq 0 || $download_open_state -eq 2 ]]; then
+                return 1
+            fi
+            if mole_rc_timeout_or_signal "$download_open_state"; then
+                _mole_record_clean_cancellation "$download_open_state"
+                return "$download_open_state"
             fi
         fi
     fi
@@ -591,6 +608,10 @@ read_clean_sudo_password_remainder() {
         IFS= read -r -s remainder || true
     fi
 
+    # Strip trailing CR and bracketed-paste end marker if the user pasted.
+    remainder="${remainder%$'\r'}"
+    remainder="${remainder%$'\x1b[201~'}"
+    remainder="${remainder%$'\r'}"
     printf -v "$__remainder_var" '%s' "$remainder"
 }
 
@@ -642,9 +663,19 @@ prompt_for_system_clean() {
                 echo -e "${GREEN}${ICON_SUCCESS}${NC} Admin access granted"
                 echo ""
             else
-                SYSTEM_CLEAN=false
-                echo ""
-                echo -e "${YELLOW}Authentication failed${NC}, continuing with user-level cleanup"
+                unset typed_password password_remainder
+                # Direct first-key input can miss on a typo, first-char backspace,
+                # or pasted escape wrapper while sudo -S hides stderr; hand off to
+                # native sudo -v for standard retries, Touch ID, and real errors.
+                if ensure_sudo_session "System cleanup requires admin access"; then
+                    SYSTEM_CLEAN=true
+                    echo -e "${GREEN}${ICON_SUCCESS}${NC} Admin access granted"
+                    echo ""
+                else
+                    SYSTEM_CLEAN=false
+                    echo ""
+                    echo -e "${YELLOW}Authentication failed${NC}, continuing with user-level cleanup"
+                fi
             fi
             unset typed_password password_remainder
             break
@@ -2265,7 +2296,7 @@ perform_cleanup() {
     fi
 
     if [[ "$DRY_RUN" == "true" &&
-        ($total_size_cleaned -gt 0 || "$DRY_RUN_TOTAL_PARTIAL" == "true" || $files_cleaned -gt 0) ]]; then
+        ($total_size_cleaned -gt 0 || "$DRY_RUN_TOTAL_PARTIAL" == "true" || $files_cleaned -gt 0 || "$EXPORT_LIST_FILE" == /dev/null) ]]; then
         if publish_clean_preview_file; then
             summary_details+=("Detailed file list: ${GRAY}$CLEAN_PREVIEW_FINAL_FILE${NC}")
         else

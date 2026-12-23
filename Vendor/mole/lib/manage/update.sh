@@ -1135,6 +1135,15 @@ ${GREEN}|_|  |_|\___/|_|\___|${NC}  ${GREEN}${MOLE_TAGLINE}${NC}
 EOF
 }
 
+# Display only. Never use an opt alias to authorize an update or removal.
+_version_is_homebrew_opt_alias() {
+    local entry prefix resolved="${SCRIPT_PATH:-}"
+    entry=$(resolve_mole_source_path) || return 1
+    [[ "$entry" == */opt/mole/bin/mole && -L "$entry" ]] || return 1
+    prefix=$(cd -P "${entry%/opt/mole/bin/mole}" 2> /dev/null && pwd) || return 1
+    [[ "$resolved" =~ ^"$prefix"/Cellar/mole/[^/]+/libexec/mole$ && "$entry" -ef "$resolved" ]]
+}
+
 show_version() {
     local os_ver
     if command -v sw_vers > /dev/null; then
@@ -1152,7 +1161,10 @@ show_version() {
     local sip_status
     if command -v csrutil > /dev/null; then
         sip_status=$(csrutil status 2> /dev/null | grep -o "enabled\|disabled" || echo "Unknown")
-        sip_status="$(LC_ALL=C tr '[:lower:]' '[:upper:]' <<< "${sip_status:0:1}")${sip_status:1}"
+        case "$sip_status" in
+            enabled) sip_status="Enabled" ;;
+            disabled) sip_status="Disabled" ;;
+        esac
     else
         sip_status="Unknown"
     fi
@@ -1163,7 +1175,7 @@ show_version() {
     local install_method="Manual"
     if is_nix_install; then
         install_method="Nix"
-    elif is_homebrew_install; then
+    elif is_homebrew_install || _version_is_homebrew_opt_alias; then
         install_method="Homebrew"
         # A --HEAD build keeps the release number in VERSION; only its keg
         # name says which main commit it built.

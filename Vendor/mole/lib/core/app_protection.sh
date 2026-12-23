@@ -206,7 +206,7 @@ should_protect_data() {
     local bundle_id="$1"
 
     case "$bundle_id" in
-        com.apple.* | loginwindow | dock | systempreferences | finder | safari)
+        com.apple.* | loginwindow | dock | systempreferences | finder | safari | SiriEntityCache)
             return 0
             ;;
         # CUPS is an OS-provided subsystem with no user-facing app; without this
@@ -644,6 +644,12 @@ should_protect_path() {
         *com.apple.settings* | *com.apple.systemsettings* | *com.apple.controlcenter* | *com.apple.finder* | *com.apple.dock*)
             return 0
             ;;
+        */library/containers/com.apple.mediaanalysisd | */library/containers/com.apple.mediaanalysisd/* | \
+            *com.apple.visualintelligence* | \
+            */library/caches/sirientitycache | */library/caches/sirientitycache/* | \
+            */library/suggestions | */library/suggestions/*)
+            return 0
+            ;;
     esac
 
     # 4b. Endpoint security / EDR agent caches (CrowdStrike Falcon, SentinelOne,
@@ -860,9 +866,15 @@ should_protect_path() {
 
 # Match one path segment $1 against glob/escaped pattern segment $2 without
 # letting Bash 3.2 extglob syntax like @(foo) reinterpret literal parentheses.
+# With _mole_glob_fold_plain set (is_path_whitelisted does, for an entry with a
+# bracket expression), a pattern segment without "[" ignores ASCII letter case.
 _mole_glob_segment_matches() {
     local t_seg="$1"
     local p_seg="$2"
+    if [[ -n "${_mole_glob_fold_plain:-}" && "$p_seg" != *\[* ]]; then
+        mole_ascii_lowercase t_seg "$t_seg"
+        mole_ascii_lowercase p_seg "$p_seg"
+    fi
     case "$p_seg" in
         *\** | *\?* | *\[* | *\\*) ;;
         *)
@@ -1048,7 +1060,8 @@ _mole_glob_path_matches() {
 
 # WHITELIST_PATTERNS with ASCII letters lowercased, for is_path_whitelisted.
 # An entry with a bracket expression stays as written: folding [!A-Z] or
-# [[:upper:]] would change what it matches, not just its case. Callers assign
+# [[:upper:]] would change what it matches, not just its case. The matcher
+# folds its other folders, segment by segment, at match time. Callers assign
 # WHITELIST_PATTERNS directly in several places, so the copy is keyed on the
 # array's contents: the entries joined with the unit separator, which the
 # whitelist loaders reject inside an entry. A list holding one anyway is
@@ -1089,8 +1102,9 @@ is_path_whitelisted() {
     # scan can reach it under a spelling the user never typed (the default
     # project roots list ~/Code). Entries without a bracket expression are
     # matched with ASCII case folded on both sides, as should_protect_path
-    # does (I-158); bracket entries keep exact matching. Every path the exact
-    # match keeps is still kept, so for a keep rule this only keeps more.
+    # does (I-158). In an entry with a bracket expression, each folder without
+    # one ignores case and each folder with one matches exactly. Every path the
+    # exact match keeps is still kept, so for a keep rule this only keeps more.
     _mole_fold_whitelist_patterns
 
     # Normalize path (collapse consecutive slashes, remove trailing slash while
@@ -1126,8 +1140,10 @@ is_path_whitelisted() {
     local target_is_abs=0
     [[ "$normalized_target" == /* ]] && target_is_abs=1
 
-    local check_pattern lit
+    local check_pattern lit folded_lit folded_head
+    local _mole_glob_fold_plain=""
     for pattern in "${_MOLE_WHITELIST_FOLDED_PATTERNS[@]}"; do
+        _mole_glob_fold_plain=""
         if [[ "$pattern" == *\[* ]]; then
             normalized_target="$exact_target"
         else
@@ -1148,6 +1164,31 @@ is_path_whitelisted() {
                 check_pattern="${check_pattern%/}"
                 if ((target_is_abs)); then
                     [[ "$check_pattern" == /* ]] || continue
+                    if [[ "$pattern" == *\[* ]]; then
+                        # Folders without a bracket expression ignore case, as
+                        # in a plain entry. The plain folders before the first
+                        # wildcard are compared as one prefix, so fold them and
+                        # the same length of the target here; the segment
+                        # matcher folds the later ones.
+                        lit="${check_pattern%%[*?\\[]*}"
+                        lit="${lit%/*}"
+                        if [[ -n "$lit" ]]; then
+                            mole_ascii_lowercase folded_lit "$lit"
+                            # folded_target is the whole target folded, so its
+                            # head is the target's prefix folded. A target that
+                            # is neither under the prefix nor above it can't match.
+                            folded_head="${folded_target:0:${#lit}}"
+                            if [[ "$folded_head" != "$folded_lit" ]]; then
+                                [[ "$folded_lit" == "$folded_target"/* ]] && return 0
+                                continue
+                            fi
+                            check_pattern="$folded_lit${check_pattern:${#lit}}"
+                            normalized_target="$folded_head${normalized_target:${#lit}}"
+                        fi
+                        _mole_glob_fold_plain=1
+                        _mole_glob_path_matches "$normalized_target" "$check_pattern" && return 0
+                        continue
+                    fi
                     if [[ "$check_pattern" != *\\* ]]; then
                         lit="${check_pattern%%[*?[]*}"
                         [[ "$lit" == "$target_prefix"* ]] && return 0
@@ -1377,8 +1418,19 @@ find_vendor_nested_app_paths() {
     local vendor_token product_token
     IFS='|' read -r vendor_token product_token <<< "$token_pair"
 
-    local vendor_lower product_lower app_lower nospace_lower hyphen_lower underscore_lower
+    local domain_vendor="" domain_vendor_lower="" domain_vendor_compact=""
+    local after_tld="${bundle_id#*.}"
+    if [[ "$after_tld" == *.* ]]; then
+        domain_vendor="${after_tld%%.*}"
+        if [[ "$domain_vendor" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{2,}$ ]]; then
+            domain_vendor_lower=$(_mole_uninstall_lower "$domain_vendor")
+            domain_vendor_compact="${domain_vendor_lower//[ -]/}"
+        fi
+    fi
+
+    local vendor_lower vendor_compact product_lower app_lower nospace_lower hyphen_lower underscore_lower
     vendor_lower=$(_mole_uninstall_lower "$vendor_token")
+    vendor_compact="${vendor_lower//[ -]/}"
     product_lower=$(_mole_uninstall_lower "$product_token")
     app_lower=$(_mole_uninstall_lower "$app_name")
     nospace_lower=$(_mole_uninstall_lower "${app_name// /}")
@@ -1388,7 +1440,7 @@ find_vendor_nested_app_paths() {
     local scan_file=""
     scan_file=$(create_temp_file) || return 1
     local -a matched_paths=()
-    local root candidate parent_dir parent_base parent_lower child_base child_lower
+    local root candidate parent_dir parent_base parent_lower parent_compact child_base child_lower product_variant
     for root in "$@"; do
         [[ -d "$root" ]] || continue
         local scan_rc=0
@@ -1402,12 +1454,25 @@ find_vendor_nested_app_paths() {
             parent_dir="${candidate%/*}"
             parent_base="${parent_dir##*/}"
             parent_lower=$(_mole_uninstall_lower "$parent_base")
-            [[ "$parent_lower" == "$vendor_lower" ]] || continue
+            parent_compact="${parent_lower//[ -]/}"
+            # The bundle id's last word names the product only under the word
+            # before it. Under the domain's folder that word may be another
+            # app's name (com.acme.writer.studio beside com.acme.studio), so
+            # that match rests on the app's own name alone.
+            if [[ "$parent_lower" == "$vendor_lower" ]] ||
+                [[ ${#vendor_compact} -ge 4 && "$parent_compact" == "$vendor_compact" ]]; then
+                product_variant="$product_lower"
+            elif [[ -n "$domain_vendor_lower" && "$parent_lower" == "$domain_vendor_lower" ]] ||
+                [[ ${#domain_vendor_compact} -ge 4 && "$parent_compact" == "$domain_vendor_compact" ]]; then
+                product_variant=""
+            else
+                continue
+            fi
 
             child_base="${candidate##*/}"
             child_lower=$(_mole_uninstall_lower "$child_base")
             if _mole_uninstall_name_variant_matches "$child_lower" \
-                "$app_lower" "$nospace_lower" "$hyphen_lower" "$underscore_lower" "$product_lower"; then
+                "$app_lower" "$nospace_lower" "$hyphen_lower" "$underscore_lower" "$product_variant"; then
                 matched_paths+=("$candidate")
             fi
         done < "$scan_file"
@@ -2049,6 +2114,16 @@ find_app_files() {
             "$HOME/Library/Caches/com.crashlytics.data/$bundle_id"
             "$HOME/Library/Application Support/com.bugsnag.Bugsnag/$bundle_id"
         )
+        # Some apps name their data folder by the bundle id plus a release
+        # channel: Qoder (com.qoder.app) writes Application Support/
+        # com.qoder.app.stable (#2603). Only the version_suffixes channel words
+        # above are taken, as exact leaves; any other suffix after the dot can
+        # be another product (com.jetbrains.intellij.ce), which a dot boundary
+        # alone does not tell apart.
+        local release_channel
+        for release_channel in nightly beta alpha dev canary preview insider edge stable release rc lts; do
+            user_patterns+=("$HOME/Library/Application Support/$bundle_id.$release_channel")
+        done
         # The per-user Darwin cache root holds a folder named by the exact
         # bundle id too. An unresolved root skips this one path, a signal stops.
         local darwin_cache_root="" darwin_cache_rc=0
